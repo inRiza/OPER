@@ -1,0 +1,335 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { withNeighbors, type AreaCode } from "@oper/be/domain";
+import { PROVIDERS, SERVICES, provider, seedNeeds, type Need, type Service } from "@oper/be/seed";
+import type { NeedCard } from "@oper/agent/parse";
+import { DEFAULT_MODEL, type ModelId } from "@oper/agent/models";
+
+export type Role = "requester" | "provider";
+export type QuoteStatus = "sent" | "accepted" | "declined" | "superseded";
+export type JobStatus = "agreed" | "in_progress" | "done" | "cancelled";
+
+export type Quote = { id: string; price: number | null; unit: string | null; when: string | null; note: string | null; status: QuoteStatus; from: "me" | "them"; at: number };
+export type Msg = { id: string; from: "me" | "them" | "system"; kind: "text" | "need_card" | "quote" | "system"; text?: string; card?: NeedCard; quoteId?: string; at: number };
+export type Job = { status: JobStatus; agreedAt: number; startedAt?: number; doneAt?: number; cancelledAt?: number };
+export type Conversation = {
+  id: string;
+  serviceId: string | null;
+  needId: string | null;
+  myRole: Role;
+  otherName: string;
+  otherProviderId: string | null;
+  messages: Msg[];
+  quotes: Quote[];
+  job: Job | null;
+  feedback: { fulfilled: boolean; recommend: boolean } | null;
+  unread: number;
+  lastAt: number;
+};
+
+type State = {
+  area: AreaCode;
+  role: Role;
+  model: ModelId;
+  theme: "light" | "dark";
+  myServices: Service[];
+  needs: Need[];
+  convs: Conversation[];
+  compare: string[];
+  offeredNeeds: string[];
+};
+
+const PERSONA: Record<Role, { name: string; providerId: string | null; area: AreaCode }> = {
+  requester: { name: "Sari", providerId: null, area: "sekeloa" },
+  provider: { name: "Pak Asep", providerId: "p-asep", area: "sekeloa" },
+};
+
+const KEY = "oper:v1";
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+function initial(): State {
+  return { area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", myServices: [], needs: seedNeeds(Date.now()), convs: [], compare: [], offeredNeeds: [] };
+}
+
+type Ctx = ReturnType<typeof useOperState>;
+const StoreCtx = createContext<Ctx | null>(null);
+
+function useOperState() {
+  const [s, setS] = useState<State>(initial);
+  const [ready, setReady] = useState(false);
+  const [toastMsg, setToastMsg] = useState<{ id: string; text: string } | null>(null);
+  const viewing = useRef<string | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as Partial<State>;
+        setS((cur) => ({ ...cur, ...saved }));
+      }
+    } catch {}
+    setReady(true);
+    const t = timers.current;
+    return () => t.forEach(clearTimeout);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(s));
+    } catch {}
+    document.documentElement.dataset.theme = s.theme;
+  }, [s, ready]);
+
+  const later = useCallback((ms: number, fn: () => void) => {
+    timers.current.push(setTimeout(fn, ms));
+  }, []);
+
+  const toast = useCallback((text: string) => setToastMsg({ id: uid(), text }), []);
+  useEffect(() => {
+    if (!toastMsg) return;
+    const t = setTimeout(() => setToastMsg(null), 2800);
+    return () => clearTimeout(t);
+  }, [toastMsg]);
+
+  const persona = PERSONA[s.role];
+  const allServices = useMemo(() => [...s.myServices, ...SERVICES], [s.myServices]);
+  const myProviderServices = useMemo(
+    () => allServices.filter((x) => x.providerId === "me" || (persona.providerId && x.providerId === persona.providerId)),
+    [allServices, persona.providerId],
+  );
+
+  const patchConv = useCallback((id: string, fn: (c: Conversation) => Conversation) => {
+    setS((cur) => ({ ...cur, convs: cur.convs.map((c) => (c.id === id ? fn(c) : c)) }));
+  }, []);
+
+  const pushMsg = useCallback(
+    (id: string, m: Omit<Msg, "id" | "at">) => {
+      patchConv(id, (c) => ({
+        ...c,
+        messages: [...c.messages, { ...m, id: uid(), at: Date.now() }],
+        lastAt: Date.now(),
+        unread: m.from === "them" && viewing.current !== id ? c.unread + 1 : c.unread,
+      }));
+    },
+    [patchConv],
+  );
+
+  const sendQuote = useCallback(
+    (id: string, from: "me" | "them", q: Pick<Quote, "price" | "unit" | "when" | "note">) => {
+      const qid = uid();
+      patchConv(id, (c) => ({
+        ...c,
+        quotes: [...c.quotes.map((x) => (x.status === "sent" ? { ...x, status: "superseded" as const } : x)), { ...q, id: qid, status: "sent", from, at: Date.now() }],
+        messages: [...c.messages, { id: uid(), from, kind: "quote", quoteId: qid, at: Date.now() }],
+        lastAt: Date.now(),
+        unread: from === "them" && viewing.current !== id ? c.unread + 1 : c.unread,
+      }));
+      return qid;
+    },
+    [patchConv],
+  );
+
+  const decideQuote = useCallback(
+    (convId: string, quoteId: string, accept: boolean) => {
+      let needId: string | null = null;
+      setS((cur) => {
+        const convs = cur.convs.map((c) => {
+          if (c.id !== convId) return c;
+          needId = c.needId;
+          const quotes = c.quotes.map((q) => (q.id === quoteId ? { ...q, status: accept ? ("accepted" as const) : ("declined" as const) } : q));
+          const sys: Msg = { id: uid(), from: "system", kind: "system", text: accept ? "Penawaran diterima. Pekerjaan tercatat: Disepakati." : "Penawaran ditolak. Penyedia bisa mengirim penawaran baru.", at: Date.now() };
+          return { ...c, quotes, job: accept ? { status: "agreed" as const, agreedAt: Date.now() } : c.job, messages: [...c.messages, sys], lastAt: Date.now() };
+        });
+        const needs = accept && needId ? cur.needs.map((n) => (n.id === needId ? { ...n, status: "answered" as const } : n)) : cur.needs;
+        return { ...cur, convs, needs };
+      });
+    },
+    [],
+  );
+
+  const moveJob = useCallback(
+    (convId: string, to: JobStatus) => {
+      const label = { agreed: "Disepakati", in_progress: "Dikerjakan", done: "Selesai", cancelled: "Dibatalkan" }[to];
+      patchConv(convId, (c) => {
+        if (!c.job) return c;
+        const now = Date.now();
+        const job: Job = { ...c.job, status: to, ...(to === "in_progress" ? { startedAt: now } : to === "done" ? { doneAt: now } : to === "cancelled" ? { cancelledAt: now } : {}) };
+        return { ...c, job, messages: [...c.messages, { id: uid(), from: "system", kind: "system", text: `Status pekerjaan: ${label}.`, at: now }], lastAt: now };
+      });
+    },
+    [patchConv],
+  );
+
+  const simReply = useCallback(
+    (convId: string, text: string, ms = 1400) => later(ms, () => pushMsg(convId, { from: "them", kind: "text", text })),
+    [later, pushMsg],
+  );
+
+  const openServiceChat = useCallback(
+    (serviceId: string) => {
+      const existing = s.convs.find((c) => c.serviceId === serviceId && !c.needId && c.myRole === "requester");
+      if (existing) return existing.id;
+      const svc = allServices.find((x) => x.id === serviceId)!;
+      const p = provider(svc.providerId);
+      const id = uid();
+      const conv: Conversation = { id, serviceId, needId: null, myRole: "requester", otherName: p.name, otherProviderId: p.id, messages: [{ id: uid(), from: "system", kind: "system", text: "Percakapan dimulai dari profil jasa. Kontak tidak perlu dibagikan.", at: Date.now() }], quotes: [], job: null, feedback: null, unread: 0, lastAt: Date.now() };
+      setS((cur) => ({ ...cur, convs: [conv, ...cur.convs] }));
+      return id;
+    },
+    [s.convs, allServices],
+  );
+
+  const sendText = useCallback(
+    (convId: string, text: string) => {
+      pushMsg(convId, { from: "me", kind: "text", text });
+      const c = s.convs.find((x) => x.id === convId);
+      if (!c) return;
+      const mine = c.messages.filter((m) => m.from === "me").length;
+      if (c.myRole === "requester") {
+        simReply(convId, mine === 0 ? "Halo kak, bisa. Boleh dikirim detail kebutuhannya (kapan & di mana)? Bisa pakai tombol kartu kebutuhan ya." : "Siap kak, saya cek dulu ya.");
+      } else {
+        simReply(convId, "Oke kak, ditunggu penawarannya ya.");
+      }
+    },
+    [pushMsg, s.convs, simReply],
+  );
+
+  const sendNeedCard = useCallback(
+    (convId: string, card: NeedCard) => {
+      pushMsg(convId, { from: "me", kind: "need_card", card });
+      const c = s.convs.find((x) => x.id === convId);
+      if (!c || c.myRole !== "requester") return;
+      const svc = allServices.find((x) => x.id === c.serviceId);
+      const pkg = svc?.packages.find((p) => p.priceMin != null);
+      const price = card.budget ?? (pkg?.priceMin ? pkg.priceMin * (pkg.unit === "kg" ? 3 : 1) : null);
+      later(1200, () => pushMsg(convId, { from: "them", kind: "text", text: "Bisa kak, ini penawaran saya." }));
+      later(2600, () => sendQuote(convId, "them", { price, unit: pkg?.unit === "kg" ? "3 kg" : (pkg?.unit ?? null), when: card.neededText ?? "Sesuai jadwal kakak", note: svc?.terms ?? null }));
+    },
+    [pushMsg, s.convs, allServices, later, sendQuote],
+  );
+
+  const acceptQuote = useCallback(
+    (convId: string, quoteId: string, accept: boolean) => {
+      decideQuote(convId, quoteId, accept);
+      const c = s.convs.find((x) => x.id === convId);
+      if (c?.needId && accept) {
+        setS((cur) => ({ ...cur, convs: cur.convs.map((x) => (x.needId === c.needId && x.id !== convId ? { ...x, messages: [...x.messages, { id: uid(), from: "system", kind: "system", text: "Peminta sudah memilih penyedia lain. Terima kasih sudah menawarkan.", at: Date.now() }] } : x)) }));
+      }
+      if (accept) simReply(convId, "Terima kasih kak, sampai ketemu sesuai jadwal ya 🙏", 1200);
+    },
+    [decideQuote, s.convs, simReply],
+  );
+
+  const myQuote = useCallback(
+    (convId: string, q: Pick<Quote, "price" | "unit" | "when" | "note">) => {
+      const qid = sendQuote(convId, "me", q);
+      const c = s.convs.find((x) => x.id === convId);
+      if (c?.myRole === "provider") later(2400, () => {
+        decideQuote(convId, qid, true);
+        later(600, () => pushMsg(convId, { from: "them", kind: "text", text: "Saya terima ya kak, makasih!" }));
+      });
+    },
+    [sendQuote, s.convs, later, decideQuote, pushMsg],
+  );
+
+  const giveFeedback = useCallback((convId: string, fulfilled: boolean, recommend: boolean) => patchConv(convId, (c) => ({ ...c, feedback: { fulfilled, recommend } })), [patchConv]);
+
+  const postNeed = useCallback(
+    (card: NeedCard) => {
+      const id = uid();
+      const need: Need = { id, author: PERSONA[s.role].name, mine: true, category: card.category, text: card.text, areas: card.areas.length ? card.areas : [s.area], routeFrom: card.routeFrom, routeTo: card.routeTo, neededText: card.neededText, duration: card.duration, budget: card.budget, createdAt: Date.now(), offers: 0, status: "open" };
+      setS((cur) => ({ ...cur, needs: [need, ...cur.needs] }));
+      const reach = withNeighbors(need.areas);
+      const matches = allServices.filter((x) => x.providerId !== "me" && (!card.category || x.category === card.category) && x.areas.some((a) => reach.includes(a))).filter((x, i, arr) => arr.findIndex((y) => y.providerId === x.providerId) === i).slice(0, 2);
+      matches.forEach((svc, i) => {
+        later(3500 + i * 3500, () => {
+          const p = provider(svc.providerId);
+          const cid = uid();
+          const pkg = svc.packages.find((x) => x.priceMin != null);
+          const price = card.budget ? Math.round((card.budget * (i === 0 ? 1 : 1.1)) / 1000) * 1000 : (pkg?.priceMin ?? null);
+          const qid = uid();
+          const conv: Conversation = {
+            id: cid, serviceId: svc.id, needId: id, myRole: "requester", otherName: p.name, otherProviderId: p.id,
+            messages: [
+              { id: uid(), from: "system", kind: "system", text: `${p.name} menawarkan bantuan untuk postingan Butuh-mu.`, at: Date.now() },
+              { id: uid(), from: "me", kind: "need_card", card, at: Date.now() },
+              { id: uid(), from: "them", kind: "text", text: `Halo kak, saya ${p.name}. Bisa bantu, ini penawarannya ya.`, at: Date.now() },
+              { id: uid(), from: "them", kind: "quote", quoteId: qid, at: Date.now() },
+            ],
+            quotes: [{ id: qid, price, unit: pkg?.unit === "trip" ? "trip" : null, when: card.neededText, note: svc.terms, status: "sent", from: "them", at: Date.now() }],
+            job: null, feedback: null, unread: 2, lastAt: Date.now(),
+          };
+          setS((cur) => ({ ...cur, convs: [conv, ...cur.convs], needs: cur.needs.map((n) => (n.id === id ? { ...n, offers: n.offers + 1 } : n)) }));
+          toast(`${p.name} menawarkan bantuan`);
+        });
+      });
+      return id;
+    },
+    [s.role, s.area, allServices, later, toast],
+  );
+
+  const offerHelp = useCallback(
+    (needId: string) => {
+      const existing = s.convs.find((c) => c.needId === needId && c.myRole === "provider");
+      if (existing) return existing.id;
+      const need = s.needs.find((n) => n.id === needId)!;
+      const svc = myProviderServices.find((x) => x.category === need.category) ?? myProviderServices[0];
+      const id = uid();
+      const card: NeedCard = { category: need.category, text: need.text, areas: need.areas, routeFrom: need.routeFrom, routeTo: need.routeTo, neededText: need.neededText, duration: need.duration, budget: need.budget };
+      const conv: Conversation = { id, serviceId: svc?.id ?? null, needId, myRole: "provider", otherName: need.author, otherProviderId: null, messages: [{ id: uid(), from: "system", kind: "system", text: "Kamu menawarkan bantuan dari papan Sekitar.", at: Date.now() }, { id: uid(), from: "them", kind: "need_card", card, at: Date.now() }], quotes: [], job: null, feedback: null, unread: 0, lastAt: Date.now() };
+      setS((cur) => ({ ...cur, convs: [conv, ...cur.convs], offeredNeeds: [...cur.offeredNeeds, needId], needs: cur.needs.map((n) => (n.id === needId ? { ...n, offers: n.offers + 1 } : n)) }));
+      return id;
+    },
+    [s.convs, s.needs, myProviderServices],
+  );
+
+  const publishService = useCallback((svc: Omit<Service, "id" | "providerId" | "createdDaysAgo">) => {
+    const id = `s-me-${uid()}`;
+    setS((cur) => ({ ...cur, myServices: [{ ...svc, id, providerId: "me", createdDaysAgo: 0 }, ...cur.myServices] }));
+    return id;
+  }, []);
+
+  const setView = useCallback((id: string | null) => {
+    viewing.current = id;
+    if (id) setS((cur) => ({ ...cur, convs: cur.convs.map((c) => (c.id === id && c.unread ? { ...c, unread: 0 } : c)) }));
+  }, []);
+
+  const set = useCallback(<K extends keyof State>(k: K, v: State[K]) => setS((cur) => ({ ...cur, [k]: v })), []);
+
+  const toggleCompare = useCallback((id: string) => {
+    setS((cur) => {
+      if (cur.compare.includes(id)) return { ...cur, compare: cur.compare.filter((x) => x !== id) };
+      if (cur.compare.length >= 4) return cur;
+      return { ...cur, compare: [...cur.compare, id] };
+    });
+  }, []);
+
+  const reset = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    setS(initial());
+    toast("Data demo direset");
+  }, [toast]);
+
+  const visibleConvs = useMemo(() => s.convs.filter((c) => c.myRole === s.role).sort((a, b) => b.lastAt - a.lastAt), [s.convs, s.role]);
+  const unread = visibleConvs.reduce((a, c) => a + c.unread, 0);
+
+  return {
+    ...s, ready, persona, allServices, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
+    set, toast, toggleCompare, openServiceChat, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, postNeed, offerHelp, publishService, setView, reset,
+    providers: PROVIDERS,
+  };
+}
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const v = useOperState();
+  return <StoreCtx.Provider value={v}>{children}</StoreCtx.Provider>;
+}
+
+export function useStore() {
+  const v = useContext(StoreCtx);
+  if (!v) throw new Error("StoreProvider missing");
+  return v;
+}
