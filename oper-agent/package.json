@@ -1,0 +1,13 @@
+{
+  "name": "@oper/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@oper/be": "*",
+    "openai": "^7.55.0"
+  }
+}
