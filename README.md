@@ -1,16 +1,25 @@
 # Oper
 
-Mengubah postingan chat kampus yang berserakan jadi bursa yang bisa dicari untuk jasa antar-mahasiswa dan barang preloved. Pilot: ITB.
+Lapisan layanan di atas WhatsApp untuk **penyedia jasa kecil di sekitar kampus** (jastip, tebengan, angkut pindahan, les, print) dan komunitas yang mengoordinasikannya. Pilot: komunitas sekitar ITB.
 
-Share pesan WhatsApp → AI memecahnya jadi kartu terstruktur → buyer cari pakai bahasa sehari-hari, bandingkan, dan kalau belum ada, buat kartu **Dicari** yang memberi kabar saat barangnya muncul (bahkan semester depan).
+Penyedia dan peminta tetap memakai WhatsApp. Oper mengubah pesan yang di-share atau di-paste menjadi **permintaan terstruktur**, mengirimnya ke penyedia yang rute, area, dan jadwalnya cocok, lalu **melacaknya dari terbuka sampai selesai**. Penyedia mendapat antrian yang rapi dan rekap order otomatis, sehingga tidak perlu lagi menyalin chat ke catatan secara manual.
+
+```
+Pesan WA ──share/paste──▶ AI merapikan ──▶ Permintaan (status) ──routing──▶ Antrian penyedia ──▶ Tawaran ──▶ Diterima ──▶ Selesai
+```
 
 ## Dokumen
-- [PRD](docs/PRD.md) — masalah, persona, fitur & prioritas, acceptance criteria, metrik
-- [Flow](docs/FLOWS.md) — alur seller, buyer, Dicari, matching, status, skenario demo
-- [Arsitektur](docs/ARCHITECTURE.md) — stack, struktur repo, skema DB + RLS, desain agent, API
-- [Roadmap](docs/ROADMAP.md) — milestone sampai 16 Des, pembagian kerja 4 orang, checklist demo
+- [PRD](docs/PRD.md): masalah, pengguna, fitur & prioritas, acceptance criteria, metrik
+- [Flow](docs/FLOWS.md): alur penyedia, peminta, antrian, rekap, routing, status, skenario demo
+- [Arsitektur](docs/ARCHITECTURE.md): stack, struktur repo, skema DB + RLS, desain agent, API, privasi
+- [Roadmap](docs/ROADMAP.md): milestone sampai Final Day 16 Des, pembagian peran
+- [TODO](docs/TODO.md): daftar kerja rinci, mencakup riset lapangan, uji awal, kode, proposal, dan video
 
 ## Stack
 Next.js 15 (PWA + share target) · Supabase (Postgres FTS + pg_trgm, Auth, RLS, Realtime) · OpenAI tool calling dengan fallback rule-based · Vercel
 
-Tim Gedagedigedagedahack — GDGoC ITB STACK 2026, Case 2.
+## Status
+Lihat tabel status fitur di [PRD §11](docs/PRD.md#11-ruang-lingkup-rilis--status). Label yang dipakai di seluruh dokumen dan demo:
+**✅ Jalan** (sudah berfungsi) · **🧪 Simulasi** (data/alur tiruan) · **🗓 Rencana** (belum dibuat).
+
+Tim Gedagedigedagedahack, GDGoC ITB STACK 2026, **Case 2: Stronger Communities and Everyday Services**.

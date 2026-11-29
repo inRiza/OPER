@@ -1,68 +1,94 @@
-# Roadmap & pembagian kerja — Oper
+# Roadmap & pembagian kerja: Oper
 
-Hari ini 29 Nov. Target abstrak: **sharing, structuring, search siap 30 Nov**; **wanted alerts, service requests, usability test 16 Des**. Rencana di bawah memotong scope supaya target pertama realistis, lalu menambah lapis demi lapis tanpa bongkar ulang.
+Hari ini 29 Nov. Tanggal penting STACK 2026:
+
+| Tanggal | Tahap | Yang harus ada |
+|---|---|---|
+| **30 Nov 23:59** | Pengiriman semifinal | Proposal PDF + video ≤ 2 menit + prototipe alur inti |
+| 7 Des | Pengumuman Top 10 | (tidak ada) |
+| 7–16 Des | Pengembangan produk | Fitur P1 + uji lapangan |
+| **16 Des** | Final Day | Menyelesaikan prototipe di build session, kirim produk + deck, pitching |
+
+Strategi: **satu alur layanan berjalan end-to-end lebih dulu** (permintaan → routing → antrian → tawaran → selesai), baru ditambah lapis demi lapis tanpa bongkar ulang. Daftar kerja rinci per item ada di [TODO.md](TODO.md).
 
 ## Milestone
 
-### M0 — Fondasi (29 Nov, ±4 jam)
+### M0 — Fondasi (29 Nov)
 - [ ] `create-next-app` (TS, Tailwind, App Router), shadcn init, pnpm, ESLint/Prettier
-- [ ] Proyek Supabase (region Singapore), jalankan `0001_init.sql` + `0002_rpc.sql`, generate types
+- [ ] Proyek Supabase (Singapore), jalankan `0001_init.sql` + `0002_rpc.sql`, generate types
 - [ ] Auth OTP email + trigger `is_campus_verified`; SMTP Resend
-- [ ] Deploy Vercel + env; domain `oper.vercel.app` (atau sejenis)
-- [ ] `lib/domain/*` (kategori, lokasi, kondisi) — dipakai semua orang, kerjakan duluan
+- [ ] Deploy Vercel + env (link publik)
+- [ ] `lib/domain/*` (kategori, area + adjacency, kondisi, transisi status), dikerjakan duluan karena dipakai semua orang
+- [ ] `lib/privacy/redact.ts` + unit test
 
-### M1 — Demo v1 (30 Nov) · P0
-- [ ] **Ingest**: `/new` paste → `/api/ingest` → agent + fallback → review drafts → publish
-- [ ] **Share target**: manifest + `/share-target` + install PWA, uji di Android
-- [ ] **Search**: search bar → parse agent/fallback → RPC → grid + filter chips
-- [ ] **Compare**: tray + tabel + highlight
-- [ ] **Detail + minta kontak** (auto-approve) → tombol wa.me
-- [ ] **Dicari happy path**: hasil kosong → buat Dicari → publish listing cocok → notifikasi realtime
-- [ ] **Seed** 60 listing + 5 Dicari yang realistis (dibuat via `seed-from-fixtures`)
-- [ ] Golden set 20 pesan + `pnpm eval` sekali jalan
-- [ ] Gladi demo sesuai [FLOWS §6](FLOWS.md#6-skenario-demo-3-menit-v1) ×3, rekam video cadangan
+### M1 — Prototipe alur inti (30 Nov) · P0
+- [ ] **Intake**: `/new` paste → `/api/ingest` (redaksi → agent → fallback) → review → terbit
+- [ ] **Permintaan**: terbit → `route_request` → `request_routes` + notifikasi realtime
+- [ ] **Antrian penyedia**: daftar, kirim tawaran, tolak
+- [ ] **Status permintaan**: tawaran masuk → terima → kontak terbuka (wa.me) → mulai → selesai
+- [ ] **Pencarian** + chip filter + "Jadikan permintaan"
+- [ ] Label status fitur ✅/🧪/🗓 di UI
+- [ ] Seed: 15 penyedia, 40 penawaran, 30 permintaan dengan berbagai status
+- [ ] Golden set 20 pesan + `pnpm eval`
+- [ ] Rekam demo alur inti untuk video
 
-### M2 — Rilis uji (1–10 Des) · P1
-- [ ] Pertanyaan field wajib (chip) + upload foto
-- [ ] Dicari lengkap: halaman publik `/w/[slug]` + OG image + "Salin untuk grup WA", notifikasi ke penyedia, expiry & perpanjang
-- [ ] Jasa diperlakukan setara (tarif per trip/jam, jadwal, rute) — "service requests"
-- [ ] Approval kontak manual, inbox, Web Push, email digest
-- [ ] Cron harian (expire, rematch, konfirmasi "masih ada?")
-- [ ] Lapor + moderasi kata kunci + rate limit
-- [ ] Instrumentasi `events` + query metrik
-- [ ] Golden set 40 pesan, target akurasi PRD §9
+### M2 — Pengembangan & uji lapangan (1–15 Des) · P1
+- [ ] Rekap order dari chat (`/recap`) + ekspor CSV
+- [ ] Kuota layanan + auto-jeda saat penuh
+- [ ] Eskalasi permintaan tanpa tawaran (cron 15 menit)
+- [ ] Share target Android + "Tempel dari clipboard" iOS
+- [ ] Halaman publik `/r/[slug]` + "Salin untuk grup WA"
+- [ ] Chip pertanyaan field wajib
+- [ ] Web Push
+- [ ] Lapor + moderasi kata kunci + rate limit + panduan keamanan layanan tatap muka
+- [ ] View metrik (`0003_metrics.sql`)
+- [ ] Golden set 40 pesan (termasuk 5 batch order)
+- [ ] **Uji lapangan 15 peminta + 5 penyedia** dengan protokol di [TODO §B](TODO.md#b-uji-awal--uji-lapangan)
 
-### M3 — Uji pengguna (11–16 Des)
-- [ ] Rekrut 15 mahasiswa (campuran maba & angkatan akhir)
-- [ ] Protokol: 3 tugas cari + 1 tugas posting, Oper vs grup WA (dataset sama, urutan diacak), SUS
-- [ ] Analisis: finding success, time-to-compare-3, seller time-to-publish
-- [ ] Perbaikan cepat dari temuan, laporan akhir
+### M3 — Final Day (16 Des)
+Tugas build session, diurutkan dari prioritas tertinggi:
 
-### Setelah hackathon
-Bot WA/Telegram · embedding search · reputasi · multi-kampus · kampanye "Oper sebelum pulang" (Jun–Agu).
+| # | Tugas | Est. | Pemilik |
+|---|---|---|---|
+| 1 | Dasbor komunitas (`/community`, `community_stats`) | 3 j | B + D |
+| 2 | Perbaikan dari temuan uji lapangan (3 isu teratas) | 2 j | semua |
+| 3 | Rekap order: penanganan revisi berantai + edit inline | 2 j | A + C |
+| 4 | Bandingkan tawaran berdampingan | 1,5 j | D |
+| 5 | Laporan metrik uji lapangan di README + deck | 1,5 j | Business |
+| 6 | README: versi awal vs akhir, perubahan Final Day, kontribusi anggota, keterbatasan, fitur simulasi | 1 j | semua |
 
-## Pembagian kerja (4 orang, paralel sejak M0)
+*(Jika item M2 belum selesai sebelum 16 Des, item itu naik ke atas daftar ini.)*
 
-Pembagian per **area kepemilikan** supaya minim konflik file. Silakan tukar orangnya.
+### Setelah kompetisi
+Bot WA/Telegram · routing semantik · reputasi penyedia · multi-kampus · program "Oper sebelum pulang" bersama komunitas (Jun–Agu).
 
-| Peran | Area / folder | M1 deliverable |
-|-------|---------------|----------------|
-| **A — Agent & AI** | `lib/agent/**`, `tests/fixtures`, `scripts/eval-extract.ts` | `extractListings`, `parseSearch`, fallback lengkap + unit test, golden set 20 |
-| **B — Data & backend** | `supabase/**`, `app/api/**`, `lib/supabase` | Migrasi, RLS, RPC search/match/get_contact, route handler ingest/publish/search/wanted/contact, seed |
-| **C — UI seller & PWA** | `app/(app)/new`, `share-target`, `manifest.ts`, `sw.ts`, `components/draft-*`, `split-animation` | Alur paste/share → review → publish yang cantik; PWA terinstal |
-| **D — UI buyer** | `explore`, `l/[id]`, `compare`, `wanted`, `inbox`, `components/listing-card`, `compare-*`, `filter-chips` | Feed, search, compare, detail, minta kontak, notifikasi realtime |
+## Pembagian kerja
+
+Pembagian per **area kepemilikan** supaya minim konflik file. Setiap anggota commit atas namanya sendiri.
+
+| Peran | Anggota | Area / folder | Deliverable M1 |
+|-------|---------|---------------|----------------|
+| **A — Agent & AI** | *(isi)* | `lib/agent/**`, `lib/privacy/**`, `tests/fixtures`, `scripts/eval-extract.ts` | `extract` (offer/request/order_batch), fallback, redaksi, golden set 20 |
+| **B — Data & backend** | *(isi)* | `supabase/**`, `app/api/**`, `lib/supabase` | Migrasi, RLS, `route_request`, trigger status, route handler, seed |
+| **C — UI intake & peminta** | *(isi)* | `app/(app)/new`, `requests`, `share-target`, `manifest.ts`, `components/draft-*`, `request-card` | Paste → review → terbit; halaman status permintaan + terima tawaran |
+| **D — UI penyedia** | *(isi)* | `app/(app)/queue`, `me`, `explore`, `recap`, `components/queue-*`, `offer-*` | Antrian, kirim tawaran, mulai/selesai, layanan saya |
+| **Business / riset** *(dibagi)* | *(isi)* | `docs/**`, data riset | Hitungan chat, wawancara, survei, proposal, video |
+
+Anggota tim: M. Rizain Firdaus · Hasri Fayadh M. · Adhimas A. Bimo · Muh. Rusmin N.
 
 Kontrak antar-peran ditetapkan **pertama kali** (jam pertama M0) di `lib/agent/schemas.ts` dan `lib/supabase/types.ts`. Sampai API B jadi, C dan D memakai mock dari fixtures yang sama.
 
 ## Definition of Done (per fitur)
 - Berjalan di mobile (375px) dan desktop
-- RLS diuji untuk kasus "bukan pemilik" dan "bukan email kampus"
+- RLS diuji untuk kasus "bukan pemilik", "bukan email kampus", dan "penyedia yang tidak dirutekan"
 - Ada state loading, kosong, dan error
 - Fallback jalan dengan `AGENT_DISABLED=1` (untuk fitur ber-agent)
+- Event analitik terpasang
+- Status di [PRD §11](PRD.md#11-ruang-lingkup-rilis--status) diperbarui
 
-## Checklist hari-H demo
+## Checklist hari demo
 - [ ] Kuota OpenAI cukup + `AGENT_DISABLED` siap sebagai saklar darurat
-- [ ] 2 akun demo login di HP (seller) & laptop (buyer) sebelum naik panggung
+- [ ] 3 akun demo login: peminta (HP), penyedia (laptop), koordinator
 - [ ] PWA terinstal di HP, share target diuji pagi itu
-- [ ] Data seed segar (`created_at` relatif ke hari demo)
-- [ ] Video cadangan 3 menit
+- [ ] Data seed segar (`created_at`/`needed_at` relatif ke hari demo)
+- [ ] Video cadangan demo

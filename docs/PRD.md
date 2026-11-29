@@ -1,136 +1,200 @@
-# PRD — Oper
+# PRD: Oper
 
-> Mengubah postingan chat kampus yang berserakan jadi bursa yang bisa dicari, untuk jasa antar-mahasiswa dan barang preloved.
+> Mengubah permintaan layanan yang tenggelam di chat WhatsApp menjadi alur layanan yang terlacak, untuk penyedia jasa kecil di sekitar kampus dan komunitas yang mengoordinasikannya.
 >
-> Tim: Gedagedigedagedahack · Case 2: Stronger Communities and Everyday Services · Pilot: ITB
-> Status dokumen: v1.0 (29 Nov 2026) · Pemilik: tim produk
+> Tim: Gedagedigedagedahack · **Case 2: Stronger Communities and Everyday Services** · Pilot: komunitas sekitar ITB (Ganesha, Jatinangor, dan area kos sekitarnya)
+> Status dokumen: v2.0 (29 Nov 2026) · Pemilik: tim produk
+> Perubahan dari v1.0: fokus dipindah dari "bursa yang bisa dicari" ke **alur permintaan layanan** (intake → routing → antrian → selesai). Barang preloved tetap didukung sebagai salah satu jenis layanan.
 
 ---
 
 ## 1. Ringkasan
 
-Oper menerima pesan WhatsApp yang **sudah ada** (di-share satu ketuk atau di-paste), lalu AI agent memecahnya jadi kartu terstruktur: harga, kondisi/lingkup jasa, lokasi, ketersediaan. Pembeli mencari dengan bahasa sehari-hari ("kalkulator scientific di bawah 150rb deket kampus"), membandingkan kartu berdampingan, dan kalau tidak ketemu, pencariannya berubah jadi **kartu "Dicari"** yang bisa disebar ke grup dan akan memberi tahu pembeli saat ada yang cocok, bahkan semester depan.
+Di sekitar kampus, banyak layanan sehari-hari dijalankan lewat grup WhatsApp: jastip makanan, tebengan Ganesha–Jatinangor, angkut pindahan kos, les, print dan jilid, sampai oper barang bekas saat pindahan. Penyedianya mahasiswa atau usaha kecil sekitar kampus. Mereka tidak punya alat operasional. Permintaan masuk lewat banyak grup dan japri, tenggelam dalam hitungan jam, lalu direkap tangan ke notes atau spreadsheet.
 
-Oper **tidak menggantikan grup WA**. Grup tetap jadi tempat jangkauan; Oper jadi pencarian, perbandingan, dan ingatannya.
+Oper menambahkan **lapisan layanan** di atas WhatsApp:
+1. **Intake.** Pesan yang sudah ada (penawaran, permintaan, atau chat berisi banyak order) di-share satu ketuk atau di-paste. AI agent merapikannya jadi data terstruktur dan menandai yang tidak disebut sebagai "Tidak disebut" tanpa mengarang.
+2. **Routing.** Permintaan dikirim ke penyedia yang kategori, area/rute, jadwal, dan kuotanya cocok.
+3. **Antrian & status.** Penyedia melihat antrian, mengirim tawaran, menerima, dan menandai selesai. Setiap permintaan punya status dan waktu tercatat.
+4. **Rekap.** Chat order yang berantakan berubah jadi tabel rekap lengkap dengan total dan daftar order yang ambigu.
+
+Oper **tidak menggantikan grup WA.** Grup tetap jadi tempat jangkauan. Oper menjadi meja layanan, antrian, dan catatannya.
 
 ## 2. Masalah
 
-| # | Masalah | Dampak |
-|---|---------|--------|
-| P1 | Tawaran tersebar di grup WA, story, akun anonim (menfess) X | Pembeli tidak tahu harus cari di mana |
-| P2 | Postingan tenggelam dalam hitungan hari | Tawaran bagus hilang sebelum dilihat |
-| P3 | Format bebas, tidak seragam | Sulit membandingkan harga/kondisi |
-| P4 | Waktu tidak sinkron: mahasiswa lulus jual buru-buru (Jun–Agu), maba butuh barang berbulan-bulan kemudian | Barang terbuang atau dijual murah ke luar kampus; maba beli baru |
-| P5 | Marketplace kampus sebelumnya minta posting ulang di platform baru | Adopsi rendah, katalog kosong |
+| # | Masalah | Siapa yang terdampak | Akibat |
+|---|---------|----------------------|--------|
+| M1 | **Permintaan hilang.** Permintaan diposting di banyak grup, story, dan akun X, lalu tenggelam. Tidak ada yang tahu apakah sudah dijawab. | Peminta | Respons lambat, posting ulang berkali-kali, batal |
+| M2 | **Rekap manual rawan salah.** Penyedia menyalin order dari chat ke notes/spreadsheet. Ada revisi, "sama kayak kemarin", dan order batal. | Penyedia | Order terlewat, qty/harga salah, dobel booking |
+| M3 | **Tidak tahu harus ke siapa.** Penyedia tersebar di banyak grup tanpa info rute, jadwal, dan tarif yang seragam. | Peminta & penyedia | Permintaan tidak bertemu penyedia yang sebenarnya tersedia |
+| M4 | **Kebutuhan musiman tidak sinkron.** Saat pindahan akhir semester, barang dijual buru-buru, sementara peminta barang yang sama datang berbulan-bulan kemudian. | Peminta, komunitas | Barang terbuang atau dijual murah ke luar kampus |
+| M5 | **Alat yang ada minta pindah platform.** Marketplace kampus sebelumnya minta posting ulang di aplikasi baru. | Penyedia | Adopsi rendah, data kosong |
+
+Pemetaan ke hasil yang dituju Case 2:
+
+| Hasil Case 2 | Masalah | Indikator Oper |
+|---|---|---|
+| **Faster responses** | M1, M3 | Waktu sampai tawaran pertama, % permintaan terpenuhi |
+| **Fewer errors** | M2 | Error rekap order (salah item/qty/harga, terlewat, batal ikut terhitung) |
+| **Easier access to services** | M3, M4, M5 | Jumlah tempat yang dicek peminta, waktu penyedia untuk mengumumkan layanan |
+
+### 2.1 Bukti
+
+**Dari literatur:**
+- Kampus menghasilkan banyak barang layak pakai saat mahasiswa pindahan, sehingga muncul skema reuse akhir semester [1].
+- Di Universitas Esa Unggul, barang bekas dipromosikan lewat media sosial pribadi dengan jangkauan terbatas, sehingga mahasiswa lain sulit menemukannya [2].
+- Di Universitas Negeri Padang, 17 dari 21 mahasiswa yang diwawancara memilih menjual barang sebelum pulang, sementara banyak mahasiswa baru tidak tahu barang itu dijual murah [3].
+
+**Dari lapangan (ITB):** sedang dikumpulkan, dengan protokol di [TODO §A](TODO.md#a-riset--bukti-lapangan):
+- Hitungan permintaan di 2–3 grup WA dan X selama 30 hari: volume, % tanpa balasan publik, median jeda balasan, % diposting ulang.
+- Wawancara 5 penyedia: cara mencatat order, waktu rekap, insiden salah catat.
+- Survei peminta (n ≥ 30): jumlah tempat yang dicek, waktu tunggu respons, pernah menyerah atau tidak.
+
+> Bagian ini **wajib diperbarui dengan angka nyata** sebelum proposal dikirim. Angka yang belum diukur tidak boleh ditulis.
+
+### 2.2 Alternatif yang ada
+
+| Alternatif | Intake dari chat | Status/antrian | Routing ke penyedia | Rekap otomatis | Jangkauan komunitas | Kelebihan nyata |
+|---|---|---|---|---|---|---|
+| Grup WA biasa | – | – | – | – | ✅ | Semua orang sudah di sana |
+| X / menfess kampus | – | – | – | – | ✅ | Jangkauan lintas angkatan |
+| WhatsApp Business (katalog, label) | sebagian | label manual | – | – | ✅ | Gratis, familier |
+| Google Form + Spreadsheet | – (isi ulang) | manual | – | sebagian | – | Fleksibel |
+| Bot Telegram jastip | – | sebagian | – | sebagian | sedang | Otomatis |
+| Carousell / FB Marketplace | – | – | – | – | rendah | Fitur jual-beli lengkap |
+| Marketplace kampus [2][3][4] | – (posting ulang) | – | – | – | rendah | Khusus kampus |
+| **Oper** | ✅ | ✅ | ✅ | ✅ | ✅ (menempel di WA) | – |
+
+*(Tabel ini diverifikasi dengan mencoba tiap alternatif langsung, lihat [TODO A4](TODO.md#a4-analisis-alternatif).)*
 
 ## 3. Tujuan & non-tujuan
 
 **Tujuan**
-- G1 — Seller bisa mempublikasikan pesan WA yang sudah ada dalam **< 60 detik**.
-- G2 — Buyer bisa menemukan dan membandingkan **3 tawaran dalam < 2 menit** (vs. scroll grup WA).
-- G3 — Permintaan yang tidak terpenuhi tidak hilang: jadi kartu Dicari yang hidup sampai ada match.
-- G4 — Aman: hanya email kampus yang bisa posting; kontak hanya tampil atas permintaan.
+- G1: Penyedia bisa mengumumkan layanan dari pesan WA yang sudah ada dalam **< 60 detik**.
+- G2: Permintaan yang cocok sampai ke penyedia dalam **< 5 detik** setelah terbit, dan peminta mendapat tawaran pertama **lebih cepat** dibanding posting di grup WA.
+- G3: Rekap 30 order dari chat **lebih cepat dan dengan error lebih sedikit** dibanding rekap manual.
+- G4: Setiap permintaan punya status yang jelas dan tidak ada yang "menggantung" tanpa diketahui.
+- G5: Aman. Hanya email kampus yang bisa posting, dan kontak hanya tampil atas persetujuan.
 
 **Non-tujuan (v1)**
 - Pembayaran, escrow, ongkir, rating/review.
-- Chat in-app (kontak diarahkan ke WhatsApp).
-- Multi-kampus (arsitektur siap, tapi pilot hanya ITB).
-- Scraping otomatis grup WA/X (melanggar ToS & privasi; lihat §12).
+- Chat in-app (komunikasi tetap di WhatsApp lewat deep link).
+- Multi-kampus (arsitektur siap, pilot hanya ITB).
+- Scraping otomatis grup WA/X (melanggar ToS dan privasi, lihat §12).
+- Pelacakan lokasi real-time penyedia.
 
 ## 4. Pengguna & persona
 
+Urutan prioritas pengguna:
+1. **Penyedia jasa kecil** (pengguna yang mengelola layanan): admin jastip, penyedia tebengan, jasa angkut, tutor, usaha print/fotokopi/laundry sekitar kampus. Bisa mahasiswa atau UMKM.
+2. **Peminta layanan**: mahasiswa dan warga sekitar kampus.
+3. **Koordinator komunitas**: pengurus asrama, himpunan, atau unit yang menjalankan program bersama (mis. "Oper sebelum pulang").
+
+> Persona di bawah adalah **hipotesis awal**. Persona akan direvisi dari hasil wawancara penyedia ([TODO A2](TODO.md#a2-wawancara-penyedia)).
+
 | Persona | Deskripsi | Kebutuhan utama |
 |---------|-----------|-----------------|
-| **Raka — Seller lulus** | Angkatan akhir, mau pindah dari kos di Cisitu dalam 2 minggu. Punya kasur, meja, kalkulator, buku Kalkulus. | Jual cepat tanpa ketik ulang; tidak mau nomor HP tersebar. |
-| **Nadia — Maba** | Baru masuk TPB, butuh kalkulator scientific, jas lab, rak. Budget ketat. | Cari murah, dekat, bisa bandingkan; tidak tahu grup mana. |
-| **Dimas — Penyedia jasa** | Buka jastip makanan Jatinangor–Ganesha & les Kalkulus. | Tawaran jasanya ditemukan orang yang butuh; dapat notifikasi saat ada yang cari. |
-| **Sari — Pencari jasa** | Butuh tebengan ke Jatinangor Jumat sore / bantu angkut pindahan. | Cari cepat, lihat jadwal & tarif. |
+| **Dimas, admin jastip** | Buka jastip makanan Jatinangor–Ganesha 3×/minggu, 30–50 order per batch dari 2 grup + japri. Merekap order di notes HP. | Rekap tanpa salah, tahu kuota tersisa, tidak ada order terlewat |
+| **Raka, penyedia tebengan & angkut** | Pulang-pergi Ganesha–Jatinangor Jumat sore, punya mobil bak untuk angkut pindahan musiman. | Dikabari saat ada yang butuh rute dan waktu yang sama; tidak di-spam |
+| **Sari, peminta** | Butuh tebengan ke Jatinangor Jumat sore dan bantu angkut lemari saat pindah kos. | Tulis permintaan sekali, dapat tawaran cepat, tidak perlu keliling grup |
+| **Kak Wulan, koordinator asrama** | Menjalankan program oper barang saat pindahan akhir semester. | Tahu permintaan apa yang belum terlayani, dengan rekap inventaris yang tidak manual |
 
-Cakupan pilot: **peralatan kuliah, perabot kamar/kos, jasa umum antar-mahasiswa** (tebengan, jastip, les, angkut pindahan, print/jilid).
+Cakupan pilot: **jasa umum** (tebengan, jastip, angkut pindahan, les, print/jilid) dan **oper barang** (peralatan kuliah, perabot kos).
 
 ## 5. Fitur & requirement
 
-Prioritas: **P0** = wajib demo v1 (30 Nov), **P1** = wajib rilis uji (16 Des), **P2** = setelah hackathon.
+Prioritas: **P0** = wajib untuk demo prototipe (30 Nov), **P1** = wajib untuk Final Day (16 Des), **P2** = setelah kompetisi.
 
-### F1. Ingest: share / paste → kartu (P0)
+### F1. Intake: share / paste → data terstruktur (P0)
 
 | ID | Requirement | Prio |
 |----|-------------|------|
 | F1.1 | Halaman `/new` dengan textarea paste besar + tombol "Rapikan" | P0 |
-| F1.2 | PWA **Web Share Target**: dari WhatsApp → Share → Oper, teks langsung masuk `/new` | P0 (Android); iOS fallback paste |
-| F1.3 | Satu pesan berisi banyak barang dipecah jadi banyak kartu draft | P0 |
-| F1.4 | Ekstraksi field: judul, jenis (barang/jasa), kategori, harga (min/max/satuan/nego), kondisi (skala baku), cacat (list), lingkup jasa, lokasi, ketersediaan | P0 |
-| F1.5 | Field yang tidak disebut ditandai **"Tidak disebut"** (unknown), **tidak boleh dikarang** | P0 |
-| F1.6 | Kondisi dipetakan ke skala 6 tingkat (§5.8) + kutipan teks aslinya sebagai bukti | P0 |
-| F1.7 | Layar review: seller bisa edit setiap kartu, hapus kartu, gabung/pisah | P0 |
-| F1.8 | Agent bertanya field wajib yang kosong lewat chip pertanyaan ("Harga kasurnya berapa?") — bisa dilewati | P1 |
-| F1.9 | Nomor HP/ID LINE di teks dideteksi, **dihapus dari kartu publik**, ditawarkan disimpan sebagai kontak privat | P0 |
-| F1.10 | Fallback rule-based jika LLM gagal/timeout (> 10 dtk) — hasil tetap muncul, ditandai "dirapikan otomatis (mode dasar)" | P0 |
-| F1.11 | Upload foto per kartu (maks 4) | P1 |
-| F1.12 | Teks asli disimpan dan bisa dilihat di detail kartu ("Lihat pesan asli") | P0 |
+| F1.2 | PWA **Web Share Target**: dari WhatsApp → Share → Oper, teks langsung masuk `/new` | P1 (Android); iOS fallback "Tempel dari clipboard" |
+| F1.3 | Agent mengklasifikasi niat pesan: **penawaran** (layanan/barang), **permintaan**, **batch order**, atau bukan ketiganya | P0 |
+| F1.4 | Satu pesan berisi banyak item/layanan dipecah jadi banyak draft | P0 |
+| F1.5 | Ekstraksi penawaran layanan: kategori, judul, area/rute (asal–tujuan), jadwal (hari/jam), tarif (min/max/satuan), kuota, lingkup | P0 |
+| F1.6 | Ekstraksi permintaan: kategori, kebutuhan, area/rute, waktu dibutuhkan, budget, catatan | P0 |
+| F1.7 | Ekstraksi barang: judul, harga, kondisi (skala baku §5.9), cacat, lokasi, ketersediaan | P0 |
+| F1.8 | Field yang tidak disebut ditandai **"Tidak disebut"**. Agent **tidak boleh mengarang.** | P0 |
+| F1.9 | Layar review: edit, hapus, gabung, atau pisah draft sebelum terbit | P0 |
+| F1.10 | Nomor HP/ID LINE/IG di teks **disamarkan sebelum dikirim ke LLM**, dihapus dari data publik, dan ditawarkan disimpan sebagai kontak privat | P0 |
+| F1.11 | Fallback rule-based jika LLM gagal/timeout (> 10 dtk). Hasil ditandai "mode dasar". | P0 |
+| F1.12 | Agent bertanya field wajib yang kosong lewat chip ("Jam berapa berangkatnya?"), bisa dilewati | P1 |
+| F1.13 | Teks asli disimpan dan bisa dilihat pemiliknya ("Lihat pesan asli") | P0 |
 
-### F2. Pencarian bahasa sehari-hari (P0)
-
-| ID | Requirement | Prio |
-|----|-------------|------|
-| F2.1 | Satu search bar; input bebas Bahasa Indonesia/Inggris/campur, slang harga ("150rb", "1,2jt", "gocap") | P0 |
-| F2.2 | Agent mengubah kueri → filter terstruktur (kata kunci, jenis, kategori, harga min/max, kondisi minimal, lokasi, urutan) | P0 |
-| F2.3 | Filter hasil tafsiran ditampilkan sebagai **chip yang bisa dihapus/diubah** (transparan, bisa dikoreksi user) | P0 |
-| F2.4 | Full-text + fuzzy (typo "kalkulaotr") | P0 |
-| F2.5 | Feed default: terbaru per kategori, filter cepat (Barang / Jasa / kategori) | P0 |
-| F2.6 | Fallback parser regex jika LLM gagal | P0 |
-| F2.7 | Penanda kartu basi (> 30 hari tanpa konfirmasi) + seller diminta konfirmasi "masih ada?" | P1 |
-
-### F3. Bandingkan (P0)
+### F2. Permintaan & routing (P0, inti produk)
 
 | ID | Requirement | Prio |
 |----|-------------|------|
-| F3.1 | Tombol "+ Bandingkan" di kartu; tray mengambang menampung **2–4 kartu** | P0 |
-| F3.2 | Tabel berdampingan: harga, kondisi, cacat, lokasi, ketersediaan, umur posting | P0 |
-| F3.3 | Nilai terbaik di tiap baris di-highlight (termurah, kondisi terbaik, terdekat); "Tidak disebut" tampil jelas, bukan kosong | P0 |
-| F3.4 | Di mobile: swipe horizontal dengan kolom label lengket | P0 |
+| F2.1 | Peminta membuat permintaan dengan menulis bahasa bebas, paste dari WA, atau dari pencarian kosong ("Jadikan permintaan") | P0 |
+| F2.2 | Saat terbit, permintaan **dirutekan** ke maks. 10 penyedia dengan layanan aktif yang cocok (kategori, area/rute, jadwal, kuota tersisa) | P0 |
+| F2.3 | Penyedia yang cocok mendapat notifikasi in-app (realtime) dalam < 5 detik | P0 |
+| F2.4 | Status permintaan: `open → offered → accepted → in_progress → done`, plus `cancelled` / `expired`. Setiap transisi diberi timestamp. | P0 |
+| F2.5 | **Eskalasi**: permintaan tanpa tawaran setelah 2 jam diperluas ke area tetangga, dan peminta diberi tombol "Bagikan ke grup WA" | P1 |
+| F2.6 | Masa berlaku: layanan berjadwal kedaluwarsa setelah waktu yang dibutuhkan lewat; permintaan barang 120 hari (melewati libur semester) | P0 |
+| F2.7 | Penawaran layanan/barang baru dicocokkan balik ke permintaan yang masih terbuka | P0 |
+| F2.8 | Halaman publik permintaan `/r/[slug]` + "Salin untuk grup WA" (teks rapi + link) | P1 |
 
-### F4. Kartu Dicari (wanted) & matching (P1, demo boleh happy-path)
-
-| ID | Requirement | Prio |
-|----|-------------|------|
-| F4.1 | Saat hasil kosong/kurang: CTA "Jadikan kartu Dicari" — filter pencarian otomatis jadi isi kartu | P0 (demo) |
-| F4.2 | Kartu Dicari punya halaman publik `/w/[slug]` dengan gambar OG + tombol "Salin untuk grup WA" (teks rapi + link) | P1 |
-| F4.3 | Saat listing baru dipublikasikan → dicocokkan dengan Dicari yang masih terbuka → notifikasi ke pemilik Dicari | P0 (demo) |
-| F4.4 | Saat Dicari dibuat → notifikasi ke penyedia yang punya listing aktif di kategori sama ("Ada yang cari jastip Jatinangor") | P1 |
-| F4.5 | Dicari berlaku 120 hari default (melewati libur semester), bisa diperpanjang; pengingat 7 hari sebelum kedaluwarsa | P1 |
-| F4.6 | Re-match harian (cron) untuk menangkap update harga/status | P1 |
-
-### F5. Akun, kontak, keamanan (P0)
+### F3. Antrian penyedia (P0)
 
 | ID | Requirement | Prio |
 |----|-------------|------|
-| F5.1 | Login email OTP/magic link; **posting & minta kontak** hanya untuk domain kampus (`@mahasiswa.itb.ac.id`, `@itb.ac.id`, dapat dikonfigurasi) | P0 |
-| F5.2 | Jelajah & cari bisa tanpa login (mengurangi gesekan demo/maba) | P0 |
-| F5.3 | Kontak seller (WA/LINE/IG) **disembunyikan**; buyer tekan "Minta kontak" | P0 |
-| F5.4 | Seller pilih: auto-setujui (default) atau setujui manual; setelah disetujui buyer dapat tombol "Chat di WhatsApp" (deep link `wa.me` dengan pesan prefilled menyebut kartunya) | P0 |
-| F5.5 | Lapor kartu (penipuan, barang terlarang, joki tugas/ujian) | P1 |
-| F5.6 | Batas: maks 30 kartu aktif/user, 20 ingest/jam (anti-spam & biaya LLM) | P1 |
+| F3.1 | Layar **Antrian**: permintaan yang dirutekan ke saya, diurutkan berdasarkan waktu dibutuhkan | P0 |
+| F3.2 | Aksi: **Kirim tawaran** (tarif, waktu, catatan) / **Tolak** / **Tandai dikerjakan** / **Selesai** | P0 |
+| F3.3 | Layanan saya: aktif/jeda, kuota per jadwal (mis. jastip maks 15 order), sisa kuota terlihat | P0 (kuota P1) |
+| F3.4 | Layanan otomatis berhenti menerima routing saat kuota penuh | P1 |
+| F3.5 | Ringkasan harian: permintaan masuk, ditawar, diterima, selesai | P1 |
 
-### F6. Kelola milik saya (P0)
+### F4. Rekap order dari chat (P1)
 
-- Daftar kartu saya: tandai **Dipesan / Terjual-Selesai / Aktifkan lagi**, edit, hapus.
-- Daftar Dicari saya + match yang masuk.
-- Inbox: notifikasi + permintaan kontak.
+| ID | Requirement | Prio |
+|----|-------------|------|
+| F4.1 | Penyedia paste chat berisi banyak order → tabel rekap: pemesan (panggilan/inisial, tanpa nomor), item, qty, harga, titik ambil, catatan | P1 |
+| F4.2 | Revisi dan pembatalan di chat dikenali ("ganti jadi 2", "gajadi deh"). Order batal tidak ikut dihitung. | P1 |
+| F4.3 | Order ambigu ("sama kayak kemarin") **tidak ditebak**, tapi masuk daftar "Perlu konfirmasi" | P1 |
+| F4.4 | Total per item dan total keseluruhan; ekspor CSV + "Salin sebagai teks" untuk dikirim balik ke grup | P1 |
+| F4.5 | Kutipan teks sumber per baris rekap (bisa diverifikasi penyedia) | P1 |
 
-### F7. Notifikasi (P1)
+### F5. Pencarian & bandingkan (P0, pendukung)
+
+| ID | Requirement | Prio |
+|----|-------------|------|
+| F5.1 | Satu search bar bahasa bebas (Indonesia/Inggris/campur, slang harga "150rb", "gocap") | P0 |
+| F5.2 | Agent mengubah kueri → filter terstruktur, ditampilkan sebagai **chip yang bisa dihapus/diubah** | P0 |
+| F5.3 | Full-text + fuzzy (typo) + fallback regex | P0 |
+| F5.4 | Hasil kosong → CTA "Jadikan permintaan" (filter otomatis jadi isi permintaan) | P0 |
+| F5.5 | Bandingkan 2–4 penawaran berdampingan (tarif, jadwal, area, kondisi), dengan "Tidak disebut" tampil jelas | P1 |
+
+### F6. Akun, kontak, keamanan (P0)
+
+| ID | Requirement | Prio |
+|----|-------------|------|
+| F6.1 | Login email OTP/magic link. **Posting, tawaran, dan permintaan kontak** hanya untuk domain kampus (`@mahasiswa.itb.ac.id`, `@itb.ac.id`, dapat dikonfigurasi). | P0 |
+| F6.2 | Jelajah dan cari bisa tanpa login | P0 |
+| F6.3 | Kontak disembunyikan. Setelah tawaran diterima atau kontak disetujui, kedua pihak mendapat tombol "Chat di WhatsApp" (`wa.me` dengan pesan prefilled yang menyebut permintaannya). | P0 |
+| F6.4 | Lapor (penipuan, barang terlarang, joki tugas/ujian, perilaku tidak aman) | P1 |
+| F6.5 | Batas: maks 30 penawaran aktif, 10 permintaan terbuka, 20 intake/jam per user | P1 |
+| F6.6 | Panduan keamanan untuk layanan tatap muka (tebengan/angkut): bertemu di titik ramai, bagikan detail perjalanan ke teman | P1 |
+
+### F7. Dasbor komunitas (P1)
+
+- Untuk koordinator yang ditunjuk: jumlah permintaan per kategori dan per minggu, % tanpa tawaran, median waktu sampai tawaran pertama, kategori yang kekurangan penyedia.
+- Hanya angka agregat. Tidak ada nama, kontak, atau isi pesan.
+
+### F8. Notifikasi
 
 | Kanal | Kapan | Prio |
 |-------|-------|------|
 | In-app (realtime badge + inbox) | Semua event | P0 |
-| Web Push (PWA) | Match baru, permintaan kontak | P1 |
-| Email (digest) | Match untuk Dicari yang berumur > 7 hari (user mungkin sudah tidak buka app — kasus "semester depan") | P1 |
+| Web Push (PWA) | Permintaan masuk ke antrian, tawaran masuk, tawaran diterima | P1 |
+| Email (digest) | Permintaan barang yang ter-match setelah > 7 hari (user mungkin tidak membuka aplikasi) | P2 |
 
-### F8. Instrumentasi untuk uji 15 mahasiswa (P1)
+### F9. Instrumentasi (P0)
 
-Event yang dicatat (tabel `events`): `ingest_started`, `ingest_parsed`, `listing_published`, `search_performed`, `search_zero_result`, `compare_opened`, `contact_requested`, `wanted_created`, `match_notified`. Dipakai menghitung metrik §9.
+Event yang dicatat (tabel `events`, tanpa isi pesan): `ingest_started`, `ingest_parsed`, `listing_published`, `request_created`, `request_routed`, `offer_sent`, `offer_accepted`, `request_done`, `request_expired`, `search_performed`, `search_zero_result`, `recap_created`. Dipakai untuk menghitung metrik §9.
 
-### 5.8 Skala kondisi baku
+### 5.9 Skala kondisi baku (barang)
 
 | Nilai | Label UI | Contoh frasa sumber |
 |-------|----------|---------------------|
@@ -139,85 +203,132 @@ Event yang dicatat (tabel `events`): `ingest_started`, `ingest_parsed`, `listing
 | `good` | Baik | normal, pemakaian wajar, lecet halus pemakaian |
 | `fair` | Cukup | ada lecet/penyok, ada minus, fungsi normal |
 | `poor` | Perlu perbaikan | rusak sebagian, mati satu tombol, for parts |
-| `unknown` | Tidak disebut | — |
+| `unknown` | Tidak disebut | (tidak ada) |
 
-Aturan: cacat yang disebut **selalu** dituliskan di `defects[]` terpisah dari kondisi; agent tidak boleh menaikkan kondisi di atas yang tersirat teks.
+Aturan: cacat yang disebut **selalu** dituliskan di `defects[]`, terpisah dari kondisi. Agent tidak boleh menaikkan kondisi di atas yang tersirat dari teks.
 
-### 5.9 Taksonomi awal
+### 5.10 Taksonomi awal
 
-**Barang:** Kalkulator & elektronik kuliah · Buku & diktat · Alat lab & gambar (jas lab, drawing pen, penggaris) · Perabot kos (kasur, meja, kursi, rak, lemari) · Peralatan kos (kipas, rice cooker, dispenser, setrika) · Sepeda & transportasi · Pakaian & atribut · Lainnya
-
-**Jasa:** Tebengan · Jastip · Les/tutoring · Angkut barang/pindahan · Print & jilid · Lainnya
+**Jasa (utama):** Tebengan · Jastip · Angkut barang/pindahan · Les/tutoring · Print & jilid · Laundry · Lainnya
+**Barang (oper barang):** Kalkulator & elektronik kuliah · Buku & diktat · Alat lab & gambar · Perabot kos · Peralatan kos · Sepeda & transportasi · Lainnya
 **Dilarang:** joki tugas/ujian/absen, obat keras, barang curian, akun/kredensial.
 
-**Lokasi (ITB):** Kampus Ganesha · Kampus Jatinangor · Kampus Cirebon · Dago · Cisitu · Sekeloa · Tubagus Ismail · Pelesiran · Tamansari · Cigadung · Jatinangor (Sayang/Cikuda/Hegarmanah) · COD fleksibel · Lainnya (teks bebas)
+**Area (ITB):** Kampus Ganesha · Kampus Jatinangor · Kampus Cirebon · Dago · Cisitu · Sekeloa · Tubagus Ismail · Pelesiran · Tamansari · Cigadung · Jatinangor (Sayang/Cikuda/Hegarmanah) · COD fleksibel · Lainnya (teks bebas). Rute = pasangan area asal–tujuan.
 
 ## 6. User stories utama
 
-1. Sebagai seller, saya share pesan "OPER BARANG PINDAHAN" berisi 5 barang dari WA ke Oper dan dapat 5 kartu yang sudah rapi, supaya tidak perlu ketik ulang.
-2. Sebagai seller, saya ingin nomor WA saya tidak tampil publik, supaya tidak di-spam.
-3. Sebagai buyer, saya ketik "kalkulator scientific di bawah 150rb deket kampus" dan langsung lihat yang cocok dengan filter yang bisa saya koreksi.
-4. Sebagai buyer, saya bandingkan 3 kalkulator berdampingan dan lihat jelas mana yang tidak menyebut kondisi.
-5. Sebagai maba, pencarian "rak buku kos Sekeloa" kosong; saya jadikan kartu Dicari dan dikabari saat bulan depan ada yang jual.
-6. Sebagai penyedia jastip, saya dikabari saat ada yang mencari jastip searah rute saya.
+1. Sebagai **admin jastip**, saya share pesan "OPEN JASTIP JUMAT, Jatinangor → Ganesha, slot 15" dari WA dan layanan saya langsung aktif dengan rute, jadwal, dan kuota, tanpa ketik ulang.
+2. Sebagai **peminta**, saya menulis "butuh tebengan ke Jatinangor Jumat jam 4, patungan bensin" dan dalam hitungan detik penyedia dengan rute itu dikabari. Saya tidak perlu posting di lima grup.
+3. Sebagai **penyedia**, saya membuka Antrian, melihat 3 permintaan yang cocok dengan rute saya, mengirim tawaran ke dua di antaranya, dan menandai selesai setelah perjalanan.
+4. Sebagai **admin jastip**, saya paste 40 chat order dan mendapat tabel rekap dengan total, serta daftar 3 order yang perlu saya konfirmasi ulang.
+5. Sebagai **peminta**, nomor WA saya tidak tampil publik dan hanya terlihat oleh penyedia yang tawarannya saya terima.
+6. Sebagai **peminta barang**, pencarian "rak buku kos Sekeloa" kosong. Saya jadikan permintaan, lalu dikabari saat bulan depan ada yang mengoper rak.
+7. Sebagai **koordinator asrama**, saya melihat bahwa permintaan angkut pindahan minggu ini 60% belum dapat tawaran, lalu merekrut relawan tambahan.
 
-## 7. Acceptance criteria kunci (demo v1)
+## 7. Acceptance criteria kunci (demo prototipe)
 
-- **AC1** Pesan berisi 5 barang bernomor menghasilkan 5 kartu; ≥ 90% field harga terisi benar pada golden set (§ARCHITECTURE eval).
-- **AC2** Field yang tidak ada di teks bernilai `unknown`/`null`, **0 halusinasi harga** pada golden set.
-- **AC3** Nomor HP di teks tidak muncul di kartu publik mana pun.
-- **AC4** Kueri "kalkulator di bawah 150rb" menghasilkan chip filter `kategori: Kalkulator`, `harga ≤ 150.000`; hasil > 150.000 tidak muncul.
-- **AC5** LLM dimatikan (env `AGENT_DISABLED=1`) → ingest dan search tetap berjalan via fallback.
-- **AC6** Mempublikasikan listing yang cocok dengan Dicari terbuka memunculkan notifikasi in-app ke pemilik Dicari dalam < 5 detik.
-- **AC7** Login dengan email non-kampus tidak bisa membuat kartu (diuji di level RLS, bukan hanya UI).
-- **AC8** Share dari WhatsApp di Android (PWA terinstal) membuka `/new` dengan teks terisi.
+- **AC1** Pesan permintaan "butuh tebengan ke Jatinangor Jumat jam 4" menghasilkan permintaan dengan `kategori: tebengan`, `rute: * → Jatinangor`, `waktu: Jumat 16.00`, budget `Tidak disebut`.
+- **AC2** Field yang tidak ada di teks bernilai `unknown`/`null`, dengan **0 halusinasi harga/tarif** pada golden set.
+- **AC3** Nomor HP di teks tidak muncul di data publik mana pun **dan tidak terkirim ke LLM**.
+- **AC4** Permintaan yang terbit memunculkan notifikasi di Antrian penyedia yang cocok dalam < 5 detik, dan **tidak** muncul di penyedia yang rute/kategorinya tidak cocok.
+- **AC5** Alur `open → offered → accepted → done` berjalan end-to-end dengan timestamp tercatat di setiap transisi.
+- **AC6** LLM dimatikan (`AGENT_DISABLED=1`) → intake, routing, dan pencarian tetap berjalan via fallback.
+- **AC7** Login dengan email non-kampus tidak bisa membuat permintaan/penawaran (diuji di level RLS, bukan hanya UI).
+- **AC8** (P1) Rekap 30 order golden set: split ≥ 95%, qty dan harga ≥ 95%, order batal tidak terhitung, order ambigu masuk "Perlu konfirmasi".
 
-## 8. Arah UX & visual ("cantik dan bisa dipakai")
+## 8. Arah UX & visual
 
-- **Mobile-first** (mayoritas datang dari WA di HP). Bottom nav: Jelajah · Cari · **+ Oper** (tombol tengah menonjol) · Dicari · Saya.
-- **Identitas:** "Oper" = mengoper barang ke adik tingkat. Nada ramah, Bahasa Indonesia santai-sopan.
-- **Warna:** satu aksen hangat (mis. oranye-koral) + netral; kartu Barang vs Jasa dibedakan ikon & tint tipis, bukan warna mencolok.
-- **Kartu:** judul, harga besar, badge kondisi, lokasi, umur posting. Field unknown = chip garis putus-putus "Tidak disebut" (bikin perbedaan Oper terlihat jelas saat demo).
-- **Momen "wow" demo:** animasi satu pesan WA "terbelah" jadi beberapa kartu yang bermunculan berurutan (stagger).
-- Komponen: shadcn/ui + Tailwind, font Plus Jakarta Sans/Inter, skeleton loading saat agent bekerja dengan teks progres ("Memisahkan 5 barang…").
-- Aksesibilitas: kontras AA, target sentuh ≥ 44px, semua status tidak hanya dibedakan warna.
+- **Mobile-first** (mayoritas pengguna datang dari WA di HP). Bottom nav: **Jelajah · Permintaan · + Oper** (tombol tengah) **· Antrian · Saya**. Tab Antrian hanya muncul jika user punya layanan aktif.
+- **Identitas:** "Oper" berarti mengoper permintaan ke orang yang bisa membantu. Nada ramah, Bahasa Indonesia santai-sopan.
+- **Warna:** satu aksen hangat (oranye-koral) + netral. Status permintaan dibedakan ikon + label + warna, tidak hanya warna.
+- **Kartu permintaan:** kebutuhan, waktu dibutuhkan (besar), rute/area, budget, badge status, umur permintaan. Field unknown tampil sebagai chip garis putus-putus "Tidak disebut".
+- **Momen kunci demo:** permintaan diterbitkan di HP peminta, lalu dalam hitungan detik kartu yang sama muncul di Antrian penyedia di layar lain.
+- Komponen: shadcn/ui + Tailwind, font Plus Jakarta Sans/Inter, skeleton loading dengan teks progres ("Memisahkan 5 order…").
+- Aksesibilitas: kontras AA, target sentuh ≥ 44px.
 
 ## 9. Metrik keberhasilan
 
-Uji dengan 15 mahasiswa (within-subject: Oper vs. cari di grup WA dengan dataset sama):
+Uji lapangan 7–15 Des dengan **15 peminta + 5 penyedia** (protokol di [TODO §B](TODO.md#b-uji-awal--uji-lapangan)):
 
-| Metrik | Definisi | Target |
-|--------|----------|--------|
-| Finding success | % tugas cari yang berhasil menemukan tawaran sesuai kriteria | Oper ≥ 85%, ≥ +25 poin vs WA |
-| Time to compare 3 | Detik dari mulai tugas sampai bisa menyebut 3 tawaran + harga + kondisi | Oper ≤ 50% waktu WA |
-| Seller time to publish | Detik dari share/paste sampai semua kartu terbit | Median ≤ 60 dtk |
-| Extraction accuracy | Akurasi per-field pada golden set 40 pesan | Harga ≥ 95%, kondisi ≥ 85%, split ≥ 95% |
-| SUS | System Usability Scale | ≥ 75 |
+| Metrik | Definisi | Pembanding | Target |
+|--------|----------|------------|--------|
+| **Time to first offer** | Menit dari permintaan dibuat sampai tawaran pertama | Median jeda balasan di grup WA (hasil hitungan chat) | ≤ 50% dari grup WA |
+| **Fulfilment rate** | % permintaan yang mencapai `accepted` dalam 24 jam | % permintaan grup WA yang dapat balasan publik | ≥ +20 poin |
+| **Recap time & error** | Waktu dan jumlah error merekap 30 order | Rekap manual ke spreadsheet | Waktu ≤ 40%, error ≤ 1 |
+| **Provider time to publish** | Detik dari share/paste sampai layanan aktif | (tanpa pembanding) | Median ≤ 60 dtk |
+| **Extraction accuracy** | Akurasi per-field pada golden set 40 pesan | (tanpa pembanding) | Tarif/harga ≥ 95%, split ≥ 95%, 0 halusinasi |
+| **SUS** | System Usability Scale (penyedia & peminta terpisah) | (tanpa pembanding) | ≥ 75 |
 
-Metrik produk pasca-pilot: listing aktif/minggu, % pencarian nol hasil → Dicari, % Dicari yang ter-match, waktu ke match.
+Metrik pasca-pilot: penyedia aktif/minggu, permintaan/minggu, % permintaan tanpa tawaran, median time to first offer per kategori.
 
 ## 10. Asumsi & risiko
 
 | Risiko | Mitigasi |
 |--------|----------|
-| Volume posting rendah (katalog kosong) | Inti produk = ingest pesan yang **sudah ada** (biaya posting ≈ 0); seed demo realistis; kampanye "oper sebelum pulang" di akhir semester; kartu Dicari disebar ke grup = loop akuisisi |
-| LLM salah ekstrak/halusinasi | Prompt "jangan mengarang" + skema strict + validasi Zod + review seller sebelum terbit + golden set eval |
-| Biaya/latensi LLM | Model kecil, 1 call per ingest, cache search parse, fallback rule-based |
-| Share target tidak ada di iOS | Paste fallback 1 tombol "Tempel dari clipboard" |
-| Email OTP lambat/terbatas | SMTP kustom (Resend) sebelum demo; akun demo seed |
-| Penipuan/barang terlarang | Email kampus wajib, lapor, moderasi kata kunci, kontak via permintaan |
-| Privasi data mahasiswa | Kontak terpisah di tabel privat ber-RLS, retensi raw post 180 hari |
+| Penyedia tidak membuka Oper dan tetap di WA | Manfaat langsung di hari pertama (rekap + antrian) tanpa perlu efek jaringan; notifikasi berisi ringkasan yang bisa di-copy ke WA; Web Push |
+| Volume awal rendah (cold start) | Intake memakai pesan yang **sudah ada** (biaya posting ≈ 0); mulai dari 1 komunitas operator; link permintaan disebar ke grup = loop akuisisi |
+| LLM salah ekstrak/halusinasi | Skema strict + validasi Zod + cek silang angka ke teks sumber + review sebelum terbit + golden set eval |
+| Biaya/latensi LLM | Model kecil, 1 call per intake, cache parse search, fallback rule-based |
+| Spam/permintaan palsu | Email kampus wajib, rate limit, lapor |
+| Layanan tatap muka berisiko (tebengan, angkut) | Profil terverifikasi email kampus, panduan keamanan, tombol lapor, riwayat permintaan |
+| Joki tugas menyamar sebagai "les" | Kata kunci terlarang + moderasi + kebijakan tertulis |
+| Share target tidak ada di iOS | Tombol "Tempel dari clipboard" |
+| Email OTP lambat/terbatas | SMTP kustom (Resend); akun demo seed |
+| Privasi data | Lihat §12 |
 
-## 11. Ruang lingkup rilis
+### Keberlanjutan
+- **Operator pilot:** satu komunitas nyata (grup jastip/asrama/himpunan) sebagai mitra awal. Calon mitra dicari lewat wawancara penyedia.
+- **Biaya operasional:** model mini (±1–2K token per intake) + Supabase dan Vercel free tier. Estimasi biaya per 1.000 intake dihitung di [TODO C](TODO.md#c-kode-prototipe).
+- **Musim puncak:** awal semester (tebengan, les) dan akhir semester (angkut pindahan, oper barang).
+- **Replikasi:** kategori, area, dan domain email dapat dikonfigurasi untuk kampus lain.
+
+## 11. Ruang lingkup rilis & status
 
 | Rilis | Tanggal | Isi |
 |-------|---------|-----|
-| **v1 Demo** | 30 Nov 2026 | F1 (P0), F2, F3, F5, F6, F4.1 + F4.3 happy path, seed data, PWA installable + share target |
-| **v1.1 Uji** | 16 Des 2026 | F1.8, F1.11, F4 lengkap, F7, F8, lapor, rate limit, uji 15 mahasiswa |
-| **v2** | 2027 | Bot WA/Telegram (forward ke bot), embedding search, multi-kampus, reputasi, mode "pindahan" bundling |
+| **Prototipe** | 30 Nov 2026 | F1 (P0), F2 (P0), F3 (P0), F5 (P0), F6 (P0), F9, seed data |
+| **Uji lapangan** | 7–15 Des 2026 | F1.2, F1.12, F2.5, F2.8, F4, F5.5, F6.4–F6.6, Web Push, uji 15 peminta + 5 penyedia |
+| **Final Day** | 16 Des 2026 | Lihat daftar tugas Final Day di [ROADMAP](ROADMAP.md#m3--final-day-16-des) |
+| **v2** | 2027 | Bot WA/Telegram, embedding search, multi-kampus, reputasi penyedia, mode pindahan bundling |
 
-## 12. Kepatuhan & etika
+**Status fitur (diperbarui setiap hari):**
 
-- Oper hanya memproses pesan yang **di-share oleh pemiliknya**. Tidak ada scraping grup WA/X. Data dari X untuk riset (kuantifikasi masalah) hanya dihitung agregat, tidak dimasukkan ke katalog.
-- Teks yang di-share bisa memuat data orang lain → agent membuang nomor HP/nama pihak ketiga dari kartu publik.
-- Persetujuan eksplisit saat daftar: kartu publik, kontak privat, data uji dipakai untuk riset anonim.
+| Fitur | Status |
+|---|---|
+| F1 Intake paste → draft → terbit | 🗓 Rencana |
+| F1.2 Share target Android | 🗓 Rencana |
+| F2 Permintaan + routing + status | 🗓 Rencana |
+| F3 Antrian penyedia | 🗓 Rencana |
+| F4 Rekap order | 🗓 Rencana |
+| F5 Pencarian + chip filter | 🗓 Rencana |
+| F6 Login email kampus + kontak privat | 🗓 Rencana |
+| F7 Dasbor komunitas | 🗓 Rencana |
+
+*(Ganti ke ✅ Jalan / 🧪 Simulasi sesuai kenyataan. Jangan menandai ✅ untuk fitur yang hanya berupa mockup.)*
+
+## 12. Privasi, kepatuhan & etika
+
+- Oper hanya memproses pesan yang **di-share oleh pemiliknya**. Tidak ada scraping grup WA/X. Data dari grup/X untuk riset hanya dihitung agregat dan tidak dimasukkan ke aplikasi.
+- Nomor HP, ID LINE, dan IG **disamarkan sebelum teks dikirim ke LLM**. Email dan kontak tidak pernah dikirim ke LLM.
+- Teks yang di-share bisa memuat data orang lain (mis. nama pemesan di chat order). Rekap hanya menyimpan panggilan/inisial, tanpa nomor, dan rekap bersifat privat milik penyedia.
+- Dasbor komunitas hanya menampilkan angka agregat.
+- Retensi: teks asli 180 hari, permintaan selesai 90 hari setelah ditutup, event analitik tanpa isi pesan.
+- Persetujuan eksplisit saat daftar: data publik vs privat, dan data uji dipakai untuk riset anonim.
+
+| Data | Sumber | Disimpan | Akses | Retensi |
+|---|---|---|---|---|
+| Teks pesan asli | Di-share pemiliknya | `raw_posts` | Pemilik | 180 hari |
+| Penawaran & permintaan | Hasil ekstraksi + review | `listings`, `requests` | Publik (kolom aman) | Sampai ditutup + 90 hari |
+| Tawaran penyedia | Penyedia | `offers` | Peminta & penyedia terkait | Ikut permintaan |
+| Rekap order | Chat yang di-paste penyedia | `order_batches`, `order_lines` | **Pemilik saja** | 30 hari |
+| Kontak (WA/LINE/IG) | Dideteksi dari teks / input | `private_contacts` (RLS) | Pemilik + pihak yang disetujui | Sampai akun dihapus |
+| Email kampus | Login OTP | Supabase Auth | Sistem | Sampai akun dihapus |
+| Event analitik | Aplikasi | `events` (tanpa isi pesan) | Tim (agregat) | Selama pilot |
+| Data riset (survei, wawancara, hitungan chat) | Responden dengan persetujuan | Sheet tim, anonim | Tim | Dihapus setelah kompetisi |
+
+## 13. Referensi
+
+[1] Williams, I., & Powell, L. (2019). Sustainable resource management in higher education institutions: Shift your stuff. *Detritus*, 6, 11–24. https://doi.org/10.31025/2611-4135/2019.13813
+[2] Amania, N. A., & Erzed, N. (2025). Rancang Bangun Sistem Dagang Online untuk Transaksi Jual Beli di Lingkungan Universitas Esa Unggul – Kampus Bekasi. *JATI*, 9(6).
+[3] Safitri, I. M., & Kurniadi, D. (2024). Rancang Bangun Aplikasi Jual-Beli Barang Secondhand di Komunitas UNP (SecondApps) Berbasis Android. *JATI*, 8(3).
+[4] Preloved.U. Campus preloved marketplace project. GitHub. https://github.com/Buckets10/Preloved.U

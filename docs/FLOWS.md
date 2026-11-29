@@ -1,6 +1,10 @@
-# Flow — Oper
+# Flow: Oper
 
 Diagram Mermaid (ter-render di GitHub/VS Code). Nama layar mengacu ke route di [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Ada dua sisi yang selalu berjalan berpasangan:
+- **Peminta:** butuh layanan, lalu membuat permintaan, menerima tawaran, dan menyelesaikan.
+- **Penyedia:** mengumumkan layanan, menerima permintaan di antrian, mengirim tawaran, dan menyelesaikan.
 
 ## 0. Peta layar
 
@@ -8,169 +12,241 @@ Diagram Mermaid (ter-render di GitHub/VS Code). Nama layar mengacu ke route di [
 flowchart LR
   Landing["/ (landing)"] --> Explore
   subgraph App["Bottom nav"]
-    Explore["/explore — Jelajah + Cari"]
-    New["/new — + Oper"]
-    Wanted["/wanted — Dicari saya"]
-    Me["/me — Kartu saya, kontak, akun"]
+    Explore["/explore: Jelajah + Cari"]
+    Requests["/requests: Permintaan saya"]
+    New["/new: + Oper"]
+    Queue["/queue: Antrian (penyedia)"]
+    Me["/me: Layanan saya, kontak, akun"]
   end
-  Explore --> Detail["/l/[id] — Detail kartu"]
-  Explore --> Compare["/compare — Bandingkan"]
-  Explore -- "hasil kosong" --> NewWanted["Buat Dicari (sheet)"]
-  NewWanted --> PublicWanted["/w/[slug] — Dicari publik"]
-  Detail --> Contact["Minta kontak → WhatsApp"]
-  Me --> Inbox["/inbox — Notifikasi & permintaan"]
+  Explore --> Detail["/l/[id]: Detail penawaran"]
+  Explore -- "hasil kosong" --> NewReq["Jadikan permintaan (sheet)"]
+  New --> NewReq
+  NewReq --> ReqDetail["/requests/[id]: Status + tawaran"]
+  ReqDetail --> PublicReq["/r/[slug]: Permintaan publik"]
+  Queue --> QDetail["/queue/[id]: Kirim tawaran / kerjakan / selesai"]
+  Me --> Recap["/recap: Rekap order"]
+  Me --> Community["/community: Dasbor komunitas (koordinator)"]
+  Me --> Inbox["/inbox: Notifikasi"]
   WA(["WhatsApp → Share"]) --> ShareTarget["/share-target"] --> New
 ```
 
-## 1. Seller: share pesan WA → kartu terbit
+## 1. Penyedia: share pesan WA → layanan aktif
 
 ```mermaid
 sequenceDiagram
-  actor S as Seller
+  actor P as Penyedia
   participant WA as WhatsApp
-  participant PWA as Oper PWA (/new)
+  participant PWA as Oper (/new)
   participant API as /api/ingest
+  participant RD as Redaksi kontak
   participant AG as Agent (OpenAI)
   participant FB as Fallback rule-based
   participant DB as Supabase
 
-  S->>WA: Tekan lama pesan → Share → Oper
-  WA->>PWA: GET /share-target?text=...
-  PWA->>PWA: redirect /new (teks terisi)
+  P->>WA: Tekan lama "OPEN JASTIP JUMAT Jatinangor→Ganesha slot 15, 08xx"
+  WA->>PWA: Share → /share-target?text=... → /new
   alt belum login / bukan email kampus
-    PWA->>S: Login OTP email kampus (teks disimpan di sessionStorage)
+    PWA->>P: Login OTP email kampus (teks disimpan di sessionStorage)
   end
-  S->>PWA: Tekan "Rapikan"
+  P->>PWA: "Rapikan"
   PWA->>API: POST {text, source:"share"}
-  API->>DB: insert raw_posts (status=parsing)
-  API->>AG: tool call extract_listings(text)
-  alt sukses ≤ 10 dtk & lolos validasi Zod
-    AG-->>API: drafts[] + contact_detected
+  API->>RD: samarkan 08xx / id LINE / @ig → token [KONTAK_1]
+  RD-->>API: teks tersamar + kontak terdeteksi
+  API->>DB: insert raw_posts
+  API->>AG: extract(teks tersamar)
+  alt sukses ≤ 10 dtk & lolos Zod
+    AG-->>API: intent=offer, drafts[]: jastip, rute Jatinangor→Ganesha, Jumat, kuota 15
   else gagal / timeout
-    API->>FB: splitLines + parsePrice + parseCondition + matchLocation
+    API->>FB: kamus kategori + area + regex harga/jam
     FB-->>API: drafts[] (mode dasar)
   end
-  API->>API: scrub kontak dari teks publik, hitung missing fields
   API-->>PWA: drafts[], questions[], contact_detected
-  PWA->>S: Kartu muncul berurutan (animasi) + chip "Tidak disebut"
-  opt ada field wajib kosong
-    PWA->>S: Chip pertanyaan ("Harga kasur berapa?") — jawab / lewati
+  PWA->>P: Kartu layanan + chip "Tidak disebut" (mis. tarif)
+  opt field wajib kosong
+    PWA->>P: "Tarif jastipnya berapa per order?" (jawab / lewati)
   end
-  opt kontak terdeteksi & belum tersimpan
-    PWA->>S: "Simpan 08xx sebagai kontak privat?" ✓
+  opt kontak terdeteksi
+    PWA->>P: "Simpan 08xx sebagai kontak privat?" ✓
   end
-  S->>PWA: Edit/hapus kartu → "Terbitkan semua"
-  PWA->>API: POST /api/listings/publish
-  API->>DB: insert listings (status=active)
-  API->>API: matchWanted(listing) (async, lihat §4)
-  API-->>PWA: OK → layar sukses "5 kartu terbit" + tombol "Bagikan link ke grup"
+  P->>PWA: "Aktifkan"
+  PWA->>API: POST /api/listings
+  API->>DB: insert listings (kind=service, status=active)
+  API->>API: matchOpenRequests(listing) (async, §5)
+  API-->>PWA: "Layanan aktif. 2 permintaan terbuka cocok, lihat Antrian"
 ```
 
 **Edge case**
-- Pesan bukan tawaran (mis. curhat/pengumuman) → agent mengembalikan 0 kartu → "Sepertinya ini bukan tawaran. Isi manual?"
-- Pesan berisi permintaan ("Dicari kasur…") → agent mengklasifikasi `intent=wanted` → tawarkan buat kartu Dicari.
-- Barang terlarang (joki, dll.) → kartu ditolak dengan alasan.
-- Duplikat (teks sama dari user sama < 7 hari) → "Kartu ini sudah ada, perbarui saja?"
+- Pesan bukan penawaran/permintaan/order (curhat, pengumuman) → 0 draft → "Sepertinya bukan layanan. Isi manual?"
+- Pesan berisi permintaan → `intent=request` → diarahkan ke alur 2.
+- Pesan berisi banyak order → `intent=order_batch` → diarahkan ke alur 4.
+- Layanan terlarang (joki, dll.) → draft ditolak dengan alasan.
+- Duplikat (teks sama dari user sama < 7 hari) → "Layanan ini sudah ada, perbarui saja?"
 
-## 2. Buyer: cari → bandingkan → minta kontak
+## 2. Peminta: buat permintaan → dirutekan
 
 ```mermaid
 flowchart TD
-  A[Ketik: 'kalkulator scientific di bawah 150rb deket kampus'] --> B[/api/search]
-  B --> C{Agent parse ok?}
-  C -- ya --> D[filters: q='kalkulator scientific', category=kalkulator, max_price=150000, near=Ganesha]
-  C -- tidak --> E[Regex parser: harga & keyword]
-  D --> F[RPC search_listings: FTS + trigram + filter]
+  A1[Ketik: 'butuh tebengan ke Jatinangor Jumat jam 4, patungan bensin'] --> B
+  A2[Paste dari WA] --> B
+  A3[Pencarian kosong → 'Jadikan permintaan'] --> B
+  B[/api/ingest atau /api/requests] --> C{Agent ok?}
+  C -- ya --> D[Draft: kategori=tebengan, rute=*→Jatinangor, waktu=Jumat 16.00, budget=Tidak disebut]
+  C -- tidak --> E[Fallback: kamus kategori + area + jam]
+  D --> F[Review + koreksi chip]
   E --> F
-  F --> G{Hasil ≥ 1?}
-  G -- ya --> H[Grid kartu + chip filter bisa dihapus]
-  H --> I[+ Bandingkan pada 2–4 kartu]
-  I --> J[/compare: tabel berdampingan, nilai terbaik di-highlight/]
-  J --> K[Pilih kartu → Detail]
-  K --> L{Login email kampus?}
-  L -- belum --> M[Login OTP] --> N
-  L -- sudah --> N[Minta kontak]
-  N --> O{Seller auto-approve?}
-  O -- ya --> P[Tombol 'Chat di WhatsApp' wa.me + pesan prefilled]
-  O -- tidak --> Q[Status 'Menunggu' → notifikasi ke seller → setujui] --> P
-  G -- tidak / kurang --> W[Banner: 'Belum ada. Jadikan kartu Dicari?']
-  W --> X[Flow 3]
+  F --> G[Terbitkan → requests status=open]
+  G --> H[route_request: cari layanan aktif yang cocok]
+  H --> I{Ada penyedia cocok?}
+  I -- ya --> J[Notifikasi ke ≤10 penyedia · request_routed]
+  I -- tidak --> K[Tampilkan 'Belum ada penyedia' + 'Bagikan ke grup WA']
+  J --> L[Halaman status: menunggu tawaran]
+  K --> L
+  L --> M{Tawaran masuk?}
+  M -- ya --> N[Bandingkan tawaran → Terima satu]
+  N --> O[Kontak terbuka dua arah → 'Chat di WhatsApp' prefilled]
+  M -- "tidak dalam 2 jam" --> P[Eskalasi: perluas ke area tetangga + ingatkan bagikan]
+  P --> M
 ```
 
-## 3. Kartu Dicari: dari pencarian kosong → match semester depan
+## 3. Penyedia: antrian → tawaran → selesai
 
 ```mermaid
 sequenceDiagram
-  actor B as Buyer
+  actor R as Peminta
   participant App as Oper
   participant DB as Supabase
-  actor P as Penyedia lain
-  actor S2 as Seller (bulan depan)
+  actor P as Penyedia
 
-  B->>App: Cari "rak buku kos Sekeloa" → 0 hasil
-  App->>B: Sheet "Jadikan Dicari" (filter terisi otomatis, berlaku 120 hari)
-  B->>App: Simpan
-  App->>DB: insert wanted (status=open)
-  App->>DB: cari listing aktif yang mirip (skor < ambang) → tampilkan "mungkin cocok"
-  App->>P: notifikasi ke penyedia di kategori sama (P1)
-  App->>B: Link /w/slug + "Salin untuk grup WA"
-  B->>B: Paste ke grup angkatan (loop akuisisi)
-  Note over S2,App: ... 5 minggu kemudian ...
-  S2->>App: Share pesan "rak 3 susun, Sekeloa, 75rb"
-  App->>DB: publish listing → matchWanted()
-  DB-->>App: wanted cocok (skor ≥ ambang)
-  App->>DB: insert matches + notifications
-  App-->>B: Push/in-app: "Ada rak buku di Sekeloa 75rb 🎉"
-  alt B tidak aktif > 7 hari
-    App-->>B: Email digest
+  R->>App: Terbitkan permintaan tebengan
+  App->>DB: insert requests (open) → route_request()
+  DB-->>App: kandidat penyedia + skor
+  App->>DB: insert request_routes + notifications
+  App-->>P: Realtime: "Permintaan baru: tebengan ke Jatinangor, Jumat 16.00"
+  P->>App: Buka Antrian → detail
+  alt bisa
+    P->>App: Kirim tawaran {tarif 25rb, berangkat 16.15, titik jemput Gerbang Ganesha}
+    App->>DB: insert offers · requests.status=offered · first_offer_at
+    App-->>R: "1 tawaran masuk"
+    R->>App: Terima tawaran
+    App->>DB: offers.status=accepted · requests.status=accepted · accepted_at
+    App-->>P: "Tawaranmu diterima" + tombol WhatsApp
+    P->>App: Hari H: "Mulai" → in_progress
+    P->>App: "Selesai" → done · done_at
+    App-->>R: "Tandai selesai?" (konfirmasi opsional)
+  else tidak bisa
+    P->>App: Tolak (alasan opsional) → hilang dari antrian saya
   end
-  B->>App: Buka → Minta kontak → selesai → tandai Dicari "Terpenuhi"
 ```
 
-## 4. Algoritma matching (ringkas)
+Aturan:
+- Satu permintaan bisa menerima banyak tawaran. Saat satu diterima, tawaran lain otomatis `declined` dan penyedianya diberi tahu.
+- Penyedia hanya melihat permintaan yang dirutekan kepadanya atau yang publik di kategorinya. Kontak peminta baru terbuka setelah tawaran diterima.
+- Kuota layanan berkurang saat tawaran diterima. Saat kuota habis, layanan berhenti menerima routing.
+
+## 4. Penyedia: rekap order dari chat
+
+```mermaid
+flowchart TD
+  A[Admin jastip paste 40 chat order dari grup] --> B[Redaksi nomor HP]
+  B --> C[Agent extract intent=order_batch]
+  C --> D[order_lines: panggilan, item, qty, harga, titik ambil, kutipan sumber]
+  D --> E{Revisi / batal / ambigu?}
+  E -- "'ganti jadi 2'" --> F[Perbarui baris sebelumnya, tandai 'direvisi']
+  E -- "'gajadi deh'" --> G[Tandai batal, tidak dihitung]
+  E -- "'sama kayak kemarin'" --> H[Masuk 'Perlu konfirmasi', tidak ditebak]
+  E -- normal --> I[Baris aktif]
+  F & G & H & I --> J[Tabel rekap + total per item + total keseluruhan]
+  J --> K[Edit manual bila perlu]
+  K --> L[Ekspor CSV / 'Salin sebagai teks' untuk grup]
+```
+
+Rekap bersifat **privat** milik penyedia dan tidak muncul di Jelajah.
+
+## 5. Algoritma routing & matching (ringkas)
 
 ```mermaid
 flowchart LR
-  L[Listing baru] --> C1[Kandidat SQL: wanted open, kind sama, kategori sama/null, harga ≤ max*1.1, lokasi kompatibel, belum kedaluwarsa]
-  C1 --> C2[Skor teks: ts_rank + similarity trigram judul vs query_text]
+  R[Permintaan baru] --> C1[Kandidat SQL: layanan active, kind sama, kategori sama, area/rute beririsan, jadwal mencakup waktu dibutuhkan, kuota tersisa > 0, bukan milik peminta]
+  C1 --> C2[Skor: kecocokan rute 0.4 + jadwal 0.3 + teks ts_rank/trigram 0.2 + keaktifan penyedia 0.1]
   C2 --> C3{skor ≥ 0.35?}
-  C3 -- ya, ≤ 10 kandidat --> C4[LLM verifikasi batch ya/tidak + alasan singkat · opsional]
-  C3 -- tidak --> X[abaikan]
-  C4 --> N[insert matches unique wanted_id,listing_id → notifikasi]
+  C3 -- ya --> C4[Ambil ≤10 teratas → request_routes + notifikasi]
+  C3 -- tidak --> X[tidak dirutekan]
 ```
 
-Dicari baru dijalankan terbalik (sama persis dengan search). Cron harian menjalankan ulang untuk listing yang diubah, dan meng-expire listing > 60 hari tanpa konfirmasi serta Dicari > 120 hari.
+- **Arah sebaliknya:** layanan/barang baru → dicocokkan ke permintaan `open` (fungsi yang sama, dibalik).
+- **Eskalasi (P1):** cron 15 menit. Permintaan `open` > 2 jam tanpa tawaran → ulangi dengan area tetangga (peta adjacency di `lib/domain/locations`) dan ingatkan peminta untuk membagikan link ke grup WA.
+- **Kedaluwarsa:** permintaan berjadwal → `expired` saat `needed_at` lewat. Permintaan barang → 120 hari. Layanan → 60 hari tanpa konfirmasi "masih buka?".
+- Verifikasi LLM (opsional) untuk kandidat di zona abu-abu, maks 10, satu call batch.
 
-## 5. Status
+## 6. Status
 
+**Permintaan**
 ```mermaid
 stateDiagram-v2
-  [*] --> draft: ingest
-  draft --> active: terbitkan
-  active --> reserved: seller tandai dipesan
-  reserved --> active: batal
-  active --> closed: terjual/selesai
-  reserved --> closed
+  [*] --> open: terbit
+  open --> offered: tawaran pertama
+  offered --> accepted: peminta terima
+  accepted --> in_progress: penyedia mulai
+  in_progress --> done: selesai
+  accepted --> done: selesai langsung
+  open --> cancelled: peminta batal
+  offered --> cancelled
+  open --> expired: waktu lewat / 120 hari
+  offered --> expired
+  expired --> open: perpanjang
+  done --> [*]
+```
+Setiap transisi mengisi timestamp: `created_at`, `first_offer_at`, `accepted_at`, `started_at`, `done_at`, `closed_at`.
+
+**Tawaran**
+```mermaid
+stateDiagram-v2
+  [*] --> sent
+  sent --> accepted: peminta terima
+  sent --> declined: peminta pilih tawaran lain / tolak
+  sent --> withdrawn: penyedia tarik
+  accepted --> [*]
+```
+
+**Penawaran (layanan/barang)**
+```mermaid
+stateDiagram-v2
+  [*] --> draft: intake
+  draft --> active: aktifkan
+  active --> paused: jeda / kuota habis
+  paused --> active: buka lagi
+  active --> closed: tutup / barang terjual
   active --> expired: 60 hari tanpa konfirmasi
-  expired --> active: "masih ada"
+  expired --> active: "masih buka"
   closed --> [*]
 ```
 
+## 7. Oper barang: permintaan lintas waktu
+
 ```mermaid
-stateDiagram-v2
-  [*] --> open
-  open --> matched: ada match (tetap bisa terima match lain)
-  matched --> open: buyer tolak semua match
-  open --> closed: buyer tandai terpenuhi/batal
-  matched --> closed
-  open --> expired: 120 hari
-  expired --> open: perpanjang
+sequenceDiagram
+  actor B as Peminta barang
+  participant App as Oper
+  actor S as Mahasiswa pindahan (bulan depan)
+
+  B->>App: Cari "rak buku kos Sekeloa" → 0 hasil
+  App->>B: "Jadikan permintaan" (filter terisi, berlaku 120 hari)
+  B->>App: Terbitkan → link /r/slug untuk grup WA
+  Note over S,App: ... 5 minggu kemudian ...
+  S->>App: Share "rak 3 susun, Sekeloa, 75rb"
+  App->>App: listing active → match ke permintaan open
+  App-->>B: "Ada rak buku di Sekeloa 75rb"
+  B->>App: Minta kontak → selesai → tandai done
 ```
 
-## 6. Skenario demo 3 menit (v1)
+## 8. Skenario demo
 
-1. **Masalah (20 dtk)** — layar grup WA penuh pesan acak; "cari kalkulator di sini?".
-2. **Seller (60 dtk)** — di HP Android: tekan lama pesan "OPER BARANG PINDAHAN KOS CISITU" (5 barang + nomor HP) → Share → Oper → "Rapikan" → 5 kartu muncul berurutan; tunjukkan kondisi dipetakan, cacat disebut, "Tidak disebut" untuk ketersediaan, nomor HP disembunyikan → Terbitkan.
-3. **Buyer (60 dtk)** — di laptop: ketik "kalkulator scientific di bawah 150rb deket kampus" → chip filter → bandingkan 3 → highlight termurah/kondisi terbaik → Minta kontak → tombol WhatsApp.
-4. **Dicari (40 dtk)** — cari "rak buku Sekeloa" → kosong → Jadikan Dicari → tunjukkan link untuk grup. Lalu dari HP seller share pesan "rak 3 susun Sekeloa 75rb" → notifikasi realtime muncul di laptop buyer. **Momen penutup.**
-5. **Ketahanan (opsional)** — matikan agent (`AGENT_DISABLED`) → paste lagi → tetap terstruktur lewat mode dasar.
+### 8.1 Video (≤ 2 menit)
+Naskah per detik ada di [TODO §E](TODO.md#e-video). Alur yang ditunjukkan: masalah (chat ramai + angka lapangan) → permintaan dibuat di HP → muncul di Antrian penyedia di laptop → tawaran → diterima → WhatsApp terbuka → selesai → status fitur jadi vs rencana.
+
+### 8.2 Demo langsung (3 menit, Final Day)
+1. **Masalah (20 dtk):** grup WA penuh, permintaan tebengan tenggelam di antara pesan lain; angka hasil hitungan chat.
+2. **Penyedia (40 dtk):** di HP Android, share "OPEN JASTIP JUMAT…" → Oper → layanan aktif dengan rute, jadwal, dan kuota; nomor HP disembunyikan.
+3. **Peminta → antrian (60 dtk):** di HP kedua, tulis "butuh tebengan ke Jatinangor Jumat jam 4" → terbit → **dalam hitungan detik muncul di Antrian penyedia** di laptop → kirim tawaran → peminta terima → tombol WhatsApp prefilled → selesai.
+4. **Rekap (40 dtk):** paste 30 chat order → tabel rekap + total + 2 order "Perlu konfirmasi".
+5. **Ketahanan (20 dtk):** matikan agent (`AGENT_DISABLED=1`) → paste lagi → tetap terstruktur lewat mode dasar.
