@@ -24,8 +24,13 @@ flowchart LR
   NewReq --> ReqDetail["/requests/[id]: Status + tawaran"]
   ReqDetail --> PublicReq["/r/[slug]: Permintaan publik"]
   Queue --> QDetail["/queue/[id]: Kirim tawaran / kerjakan / selesai"]
+  Queue --> Board["/board: Papan permintaan terbuka"]
+  Board --> QDetail
+  ReqDetail --> Provider["/p/[id]: Profil penyedia (badge + rekam jejak)"]
   Me --> Recap["/recap: Rekap order"]
-  Me --> Community["/community: Dasbor komunitas (koordinator)"]
+  Me --> Verify["/verify-phone: OTP SMS"]
+  Me --> Community["/c/[slug]: Ruang komunitas"]
+  Community --> Stats["/c/[slug]/stats: Dasbor (koordinator)"]
   Me --> Inbox["/inbox: Notifikasi"]
   WA(["WhatsApp → Share"]) --> ShareTarget["/share-target"] --> New
 ```
@@ -45,8 +50,11 @@ sequenceDiagram
 
   P->>WA: Tekan lama "OPEN JASTIP JUMAT Jatinangor→Ganesha slot 15, 08xx"
   WA->>PWA: Share → /share-target?text=... → /new
-  alt belum login / bukan email kampus
-    PWA->>P: Login OTP email kampus (teks disimpan di sessionStorage)
+  alt belum login
+    PWA->>P: Login OTP email (teks disimpan di sessionStorage)
+  end
+  alt nomor belum terverifikasi (wajib untuk menawarkan layanan)
+    PWA->>P: Verifikasi nomor HP via OTP SMS (sekali per akun)
   end
   P->>PWA: "Rapikan"
   PWA->>API: POST {text, source:"share"}
@@ -102,7 +110,7 @@ flowchart TD
   J --> L[Halaman status: menunggu tawaran]
   K --> L
   L --> M{Tawaran masuk?}
-  M -- ya --> N[Bandingkan tawaran → Terima satu]
+  M -- ya --> N[Bandingkan tawaran + badge & rekam jejak penyedia → Terima satu]
   N --> O[Kontak terbuka dua arah → 'Chat di WhatsApp' prefilled]
   M -- "tidak dalam 2 jam" --> P[Eskalasi: perluas ke area tetangga + ingatkan bagikan]
   P --> M
@@ -132,13 +140,18 @@ sequenceDiagram
     App-->>P: "Tawaranmu diterima" + tombol WhatsApp
     P->>App: Hari H: "Mulai" → in_progress
     P->>App: "Selesai" → done · done_at
-    App-->>R: "Tandai selesai?" (konfirmasi opsional)
+    App-->>R: "Selesai sesuai? Akan merekomendasikan?"
+    R->>App: feedback {fulfilled, recommend, catatan privat?}
+    App->>DB: insert feedback → perbarui completed_count & % rekomendasi penyedia
   else tidak bisa
     P->>App: Tolak (alasan opsional) → hilang dari antrian saya
   end
 ```
 
+Selain lewat routing, penyedia bisa membuka **Papan permintaan** (`/board`). Di sana penyedia menyaring permintaan terbuka per kategori dan area, lalu mengirim tawaran dengan cara yang sama.
+
 Aturan:
+- Hanya akun dengan nomor terverifikasi yang bisa mengirim tawaran.
 - Satu permintaan bisa menerima banyak tawaran. Saat satu diterima, tawaran lain otomatis `declined` dan penyedianya diberi tahu.
 - Penyedia hanya melihat permintaan yang dirutekan kepadanya atau yang publik di kategorinya. Kontak peminta baru terbuka setelah tawaran diterima.
 - Kuota layanan berkurang saat tawaran diterima. Saat kuota habis, layanan berhenti menerima routing.
@@ -162,12 +175,39 @@ flowchart TD
 
 Rekap bersifat **privat** milik penyedia dan tidak muncul di Jelajah.
 
+## 4b. Komunitas: ruang lingkungan → rekap ke grup WA
+
+```mermaid
+sequenceDiagram
+  actor K as Koordinator (pengelola kos / pengurus RW)
+  participant App as Oper
+  actor A as Anggota (penghuni/warga)
+  actor P as Penyedia yang dikenal
+  participant G as Grup WA lingkungan
+
+  K->>App: Buat ruang "Kos Sekeloa Raya" (jenis kos, area Sekeloa)
+  App-->>K: Link undangan
+  K->>G: Bagikan link undangan
+  A->>App: Gabung lewat link
+  K->>App: Akui penyedia yang ia kenal (laundry, angkut)
+  App->>App: Badge "Dikenal Kos Sekeloa Raya" + bonus routing di komunitas ini
+  A->>App: Buat permintaan di komunitas
+  App->>P: Dirutekan (penyedia dikenal diprioritaskan)
+  Note over K,G: Setiap pagi
+  K->>App: "Salin rekap permintaan hari ini"
+  App-->>K: Teks rapi: kebutuhan · area · waktu · link (tanpa nama/kontak)
+  K->>G: Tempel ke grup
+  K->>App: Buka dasbor: % tanpa tawaran, median waktu respons, kategori kurang penyedia
+```
+
+Rekap untuk grup membawa permintaan **kembali ke WhatsApp**. Orang yang belum memakai Oper tetap melihat dan bisa menanggapi lewat link.
+
 ## 5. Algoritma routing & matching (ringkas)
 
 ```mermaid
 flowchart LR
-  R[Permintaan baru] --> C1[Kandidat SQL: layanan active, kind sama, kategori sama, area/rute beririsan, jadwal mencakup waktu dibutuhkan, kuota tersisa > 0, bukan milik peminta]
-  C1 --> C2[Skor: kecocokan rute 0.4 + jadwal 0.3 + teks ts_rank/trigram 0.2 + keaktifan penyedia 0.1]
+  R[Permintaan baru] --> C1[Kandidat SQL: layanan active, penyedia nomor terverifikasi, kind sama, kategori sama, area/rute beririsan, jadwal mencakup waktu dibutuhkan, kuota tersisa > 0, bukan milik peminta]
+  C1 --> C2[Skor: rute 0.4 + jadwal 0.3 + teks 0.2 + keaktifan 0.1 + bonus dikenal komunitas peminta 0.15]
   C2 --> C3{skor ≥ 0.35?}
   C3 -- ya --> C4[Ambil ≤10 teratas → request_routes + notifikasi]
   C3 -- tidak --> X[tidak dirutekan]
@@ -177,6 +217,7 @@ flowchart LR
 - **Eskalasi (P1):** cron 15 menit. Permintaan `open` > 2 jam tanpa tawaran → ulangi dengan area tetangga (peta adjacency di `lib/domain/locations`) dan ingatkan peminta untuk membagikan link ke grup WA.
 - **Kedaluwarsa:** permintaan berjadwal → `expired` saat `needed_at` lewat. Permintaan barang → 120 hari. Layanan → 60 hari tanpa konfirmasi "masih buka?".
 - Verifikasi LLM (opsional) untuk kandidat di zona abu-abu, maks 10, satu call batch.
+- Routing **tidak pernah** memakai status pengguna (mahasiswa atau bukan). Faktornya hanya kecocokan layanan, keaktifan, dan pengakuan komunitas.
 
 ## 6. Status
 
@@ -227,7 +268,7 @@ stateDiagram-v2
 sequenceDiagram
   actor B as Peminta barang
   participant App as Oper
-  actor S as Mahasiswa pindahan (bulan depan)
+  actor S as Penghuni kos yang pindah (bulan depan)
 
   B->>App: Cari "rak buku kos Sekeloa" → 0 hasil
   App->>B: "Jadikan permintaan" (filter terisi, berlaku 120 hari)
@@ -245,8 +286,9 @@ sequenceDiagram
 Naskah per detik ada di [TODO §E](TODO.md#e-video). Alur yang ditunjukkan: masalah (chat ramai + angka lapangan) → permintaan dibuat di HP → muncul di Antrian penyedia di laptop → tawaran → diterima → WhatsApp terbuka → selesai → status fitur jadi vs rencana.
 
 ### 8.2 Demo langsung (3 menit, Final Day)
-1. **Masalah (20 dtk):** grup WA penuh, permintaan tebengan tenggelam di antara pesan lain; angka hasil hitungan chat.
-2. **Penyedia (40 dtk):** di HP Android, share "OPEN JASTIP JUMAT…" → Oper → layanan aktif dengan rute, jadwal, dan kuota; nomor HP disembunyikan.
-3. **Peminta → antrian (60 dtk):** di HP kedua, tulis "butuh tebengan ke Jatinangor Jumat jam 4" → terbit → **dalam hitungan detik muncul di Antrian penyedia** di laptop → kirim tawaran → peminta terima → tombol WhatsApp prefilled → selesai.
-4. **Rekap (40 dtk):** paste 30 chat order → tabel rekap + total + 2 order "Perlu konfirmasi".
-5. **Ketahanan (20 dtk):** matikan agent (`AGENT_DISABLED=1`) → paste lagi → tetap terstruktur lewat mode dasar.
+1. **Masalah (20 dtk):** grup WA kos penuh, permintaan laundry dan angkut tenggelam di antara pesan lain; angka hasil hitungan chat.
+2. **Penyedia (30 dtk):** di HP Android, share "Laundry kiloan 7rb/kg, antar-jemput Cisitu & Sekeloa…" → Oper → layanan aktif dengan area, jadwal, dan tarif; nomor HP disembunyikan.
+3. **Peminta → antrian (60 dtk):** di HP kedua, tulis "butuh angkut lemari dari Sekeloa ke Cisitu Sabtu pagi" → terbit → **dalam hitungan detik muncul di Antrian penyedia** di laptop → kirim tawaran → peminta melihat badge & rekam jejak → terima → tombol WhatsApp prefilled → selesai → konfirmasi.
+4. **Komunitas (30 dtk):** pengelola kos membuka ruang komunitas → salin rekap permintaan hari ini → tempel ke grup WA.
+5. **Rekap (30 dtk):** paste 30 chat order jastip → tabel rekap + total + 2 order "Perlu konfirmasi".
+6. **Ketahanan (10 dtk):** matikan agent (`AGENT_DISABLED=1`) → paste lagi → tetap terstruktur lewat mode dasar.

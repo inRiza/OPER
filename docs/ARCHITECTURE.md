@@ -21,15 +21,16 @@ flowchart TB
   end
 
   subgraph Supabase
-    AUTH[Auth · email OTP<br/>hook: domain kampus]
+    AUTH[Auth · email OTP<br/>+ OTP SMS nomor HP]
     PG[(Postgres<br/>FTS + pg_trgm + RLS)]
-    RPC[RPC: route_request, match_listing,<br/>search_listings, get_contact, community_stats]
+    RPC[RPC: route_request, match_listing,<br/>search_listings, get_contact,<br/>community_stats, community_digest]
     RT[Realtime · notifications]
     ST[Storage · foto]
   end
 
   OAI[(OpenAI API<br/>tool calling, structured output)]
   RESEND[(Resend · SMTP OTP)]
+  SMS[(Penyedia OTP SMS<br/>mis. Twilio Verify)]
 
   UI --> RSC & API
   SW --> API
@@ -39,11 +40,14 @@ flowchart TB
   RSC --> PG
   UI <-- subscribe --> RT
   AUTH --> RESEND
+  AUTH --> SMS
   CRON --> RPC
   API --> ST
 ```
 
-Alur inti layanan: **intake** (`/api/ingest`) → **terbit** (`/api/requests` atau `/api/listings`) → **routing** (`route_request` / `match_listing` di `after()`) → **notifikasi** (tabel `notifications` → Realtime) → **tawaran & status** (`/api/offers`, `PATCH /api/requests/:id`).
+Alur inti layanan: **intake** (`/api/ingest`) → **terbit** (`/api/requests` atau `/api/listings`) → **routing** (`route_request` / `match_listing` di `after()`) → **notifikasi** (tabel `notifications` → Realtime) → **tawaran & status** (`/api/offers`, `PATCH /api/requests/:id`) → **konfirmasi selesai** (`/api/feedback`).
+
+**Model kepercayaan:** satu jenis akun untuk semua orang, tanpa atribut status mahasiswa atau institusi. Hak akses ditentukan oleh `profiles.phone_verified_at`, jumlah layanan selesai, dan keanggotaan/pengakuan komunitas (lihat PRD F6).
 
 ## 2. Stack & alasan
 
@@ -53,6 +57,7 @@ Alur inti layanan: **intake** (`/api/ingest`) → **terbit** (`/api/requests` at
 | Masuk dari WhatsApp di HP tanpa install dari store | **PWA + Web Share Target** (@serwist/next) | Aplikasi native: butuh rilis store; bot WA resmi: butuh WhatsApp Business API berbayar & verifikasi |
 | Status dan antrian muncul seketika di layar penyedia | **Supabase Realtime** di tabel `notifications` | Polling: lambat dan boros; Firebase: dua sumber data |
 | Otorisasi ketat untuk data kontak dan rekap | **Postgres RLS** (Supabase) | Otorisasi di kode saja: mudah bocor saat ada route baru |
+| Terbuka untuk umum tapi tetap bisa dipercaya | Email OTP untuk semua + **OTP SMS** (Supabase Phone Auth + Twilio Verify) untuk penyedia + rekam jejak + pengakuan komunitas | Email kampus: menutup akses warga & UMKM; KTP: data terlalu sensitif untuk pilot (UU PDP); OTP via WhatsApp gateway tidak resmi: melanggar ToS |
 | Pencarian bahasa campur + slang + typo | Postgres FTS (`simple` + `unaccent`) + **pg_trgm** | Stemmer Indonesia: kurang berguna untuk slang; Algolia/Elastic: dependensi dan biaya tambahan. pgvector disiapkan untuk v2 |
 | Memecah pesan bebas jadi data terstruktur | **OpenAI tool calling, `strict: true` JSON schema**, model mini | Regex saja: gagal di pesan bebas, tetap dipakai sebagai fallback |
 | Skema yang sama untuk agent, DB, dan form | **Zod** (satu sumber → JSON schema tool + validasi + form) | Tipe ganda: rawan tidak sinkron |
@@ -69,6 +74,7 @@ Alur inti layanan: **intake** (`/api/ingest`) → **terbit** (`/api/requests` at
 | Supabase | DB, Auth, Realtime, Storage | Free (500 MB DB, 2 project) | Rp0 |
 | OpenAI | Intake + parse search | Pay-as-you-go, model mini | Dihitung di [TODO C11](TODO.md#c-kode-prototipe) per 1.000 intake |
 | Resend | Email OTP | Free (3.000/bulan) | Rp0 |
+| Twilio Verify (atau sejenis) | OTP SMS, hanya saat penyedia memverifikasi nomor | Pay-as-you-go | Dihitung di [TODO C11](TODO.md#c-kode-prototipe) per 100 penyedia |
 
 Jika OpenAI tidak tersedia, aplikasi tetap berjalan dengan fallback (`AGENT_DISABLED=1`).
 
@@ -86,8 +92,12 @@ oper/
 │  ├─ (app)/requests/[id]/page.tsx    # status + tawaran masuk + terima
 │  ├─ (app)/queue/page.tsx            # Antrian penyedia
 │  ├─ (app)/queue/[id]/page.tsx       # kirim tawaran / mulai / selesai
+│  ├─ (app)/board/page.tsx            # papan permintaan terbuka per kategori & area
 │  ├─ (app)/recap/page.tsx            # rekap order (P1)
-│  ├─ (app)/community/page.tsx        # dasbor koordinator (P1)
+│  ├─ (app)/verify-phone/page.tsx     # OTP SMS (P1)
+│  ├─ (app)/c/[slug]/page.tsx         # ruang komunitas: anggota, penyedia dikenal, rekap harian (P1)
+│  ├─ (app)/c/[slug]/stats/page.tsx   # dasbor komunitas, khusus koordinator (P1)
+│  ├─ (app)/p/[id]/page.tsx           # profil publik penyedia (badge + rekam jejak)
 │  ├─ (app)/inbox/page.tsx            # notifikasi
 │  ├─ (app)/me/page.tsx               # layanan saya, kuota, kontak privat
 │  ├─ r/[slug]/page.tsx               # permintaan publik + opengraph-image.tsx
@@ -99,6 +109,9 @@ oper/
 │  │  ├─ requests/route.ts            # POST terbit (routing di after()), PATCH status
 │  │  ├─ offers/route.ts              # POST tawaran, PATCH accept/decline/withdraw
 │  │  ├─ recaps/route.ts              # POST batch order → rekap (P1)
+│  │  ├─ feedback/route.ts            # POST konfirmasi selesai + rekomendasi (P1)
+│  │  ├─ communities/route.ts         # POST buat, POST join, POST/DELETE vouch, GET digest (P1)
+│  │  ├─ reports/route.ts             # POST lapor (P1)
 │  │  ├─ search/route.ts              # GET q → filters + results
 │  │  ├─ contact-requests/route.ts    # POST, PATCH approve/decline (barang)
 │  │  ├─ push/subscribe/route.ts      # P1
@@ -110,6 +123,7 @@ oper/
 ├─ components/
 │  ├─ ui/                             # shadcn
 │  ├─ listing-card.tsx · request-card.tsx · status-badge.tsx · unknown-chip.tsx
+│  ├─ trust-badges.tsx                # nomor terverifikasi · dikenal komunitas · N selesai
 │  ├─ draft-editor.tsx · draft-questions.tsx
 │  ├─ queue-list.tsx · offer-form.tsx · offer-list.tsx
 │  ├─ recap-table.tsx                 # P1
@@ -137,6 +151,7 @@ oper/
 │  │  ├─ categories.ts · locations.ts (+ adjacency) · conditions.ts
 │  │  ├─ required-fields.ts           # field wajib per kategori → pertanyaan
 │  │  ├─ request-status.ts            # transisi status yang sah
+│  │  ├─ trust.ts                     # tingkat akun → batas & hak (PRD F6)
 │  │  └─ moderation.ts                # kata terlarang (joki, dll.)
 │  ├─ supabase/ server.ts · client.ts · middleware.ts · types.ts (generated)
 │  ├─ analytics.ts                    # track(event, props) → tabel events
@@ -145,7 +160,8 @@ oper/
 │  ├─ migrations/0001_init.sql        # skema §4
 │  ├─ migrations/0002_rpc.sql         # route_request, match_listing, search_listings, get_contact
 │  ├─ migrations/0003_metrics.sql     # view metrik + community_stats
-│  └─ seed.sql                        # 15 penyedia, 40 penawaran, 30 permintaan berbagai status
+│  └─ seed.sql                        # 15 penyedia (campuran, tanpa label status), 40 penawaran,
+│                                     # 30 permintaan berbagai status, 2 ruang komunitas
 ├─ scripts/
 │  ├─ eval-extract.ts                 # golden set → akurasi per field
 │  └─ seed-from-fixtures.ts
@@ -177,14 +193,49 @@ create type order_line_state as enum ('active','revised','cancelled','needs_conf
 create or replace function f_unaccent(text) returns text
   language sql immutable parallel safe as $$ select extensions.unaccent('extensions.unaccent', $1) $$;
 
+create type community_role as enum ('coordinator','member');
+
+-- satu jenis akun untuk semua orang; TIDAK ada kolom status mahasiswa/institusi
 create table profiles (
   id uuid primary key references auth.users on delete cascade,
   display_name text not null,
-  campus text not null default 'itb',
-  is_campus_verified boolean not null default false,  -- diisi trigger dari domain email
-  is_coordinator boolean not null default false,       -- akses dasbor komunitas
+  home_area text,                                      -- kode area, opsional
+  phone_verified_at timestamptz,                       -- diisi trigger dari auth.users.phone_confirmed_at
+  completed_count int not null default 0,              -- layanan selesai yang dikonfirmasi peminta
+  recommend_yes int not null default 0,
+  recommend_total int not null default 0,
   contact_auto_approve boolean not null default true,
   created_at timestamptz not null default now()
+);
+
+-- helper dipakai di RLS
+create or replace function is_phone_verified(uid uuid) returns boolean
+  language sql stable as $$ select phone_verified_at is not null from profiles where id = uid $$;
+
+create table communities (
+  id uuid primary key default gen_random_uuid(),
+  slug text unique not null,
+  name text not null,                 -- "Kos Sekeloa Raya", "RW 05 Lebak Gede"
+  kind text not null,                 -- 'kos' | 'rw' | 'asrama' | 'grup'
+  areas text[] not null default '{}',
+  invite_code text unique not null,
+  created_by uuid not null references profiles on delete cascade,
+  created_at timestamptz not null default now()
+);
+create table community_members (
+  community_id uuid not null references communities on delete cascade,
+  user_id uuid not null references profiles on delete cascade,
+  role community_role not null default 'member',
+  joined_at timestamptz not null default now(),
+  primary key (community_id, user_id)
+);
+-- "kenal dan percaya": koordinator mengakui penyedia
+create table vouches (
+  community_id uuid not null references communities on delete cascade,
+  provider_id uuid not null references profiles on delete cascade,
+  vouched_by uuid not null references profiles on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (community_id, provider_id)
 );
 
 -- kontak dipisah: RLS hanya pemilik; pihak lain baca via RPC get_contact()
@@ -254,6 +305,7 @@ create table requests (
   user_id uuid not null references profiles on delete cascade,
   raw_post_id uuid references raw_posts on delete set null,
   slug text unique not null,
+  community_id uuid references communities on delete set null,  -- opsional: dibuat di ruang komunitas
   kind listing_kind not null,
   category text,
   need_text text not null,                  -- ringkasan kebutuhan
@@ -328,6 +380,19 @@ create table order_lines (
   position int not null
 );
 
+-- konfirmasi setelah selesai (dua arah); publik hanya agregat di profiles
+create table feedback (
+  id uuid primary key default gen_random_uuid(),
+  request_id uuid not null references requests on delete cascade,
+  from_user uuid not null references profiles on delete cascade,
+  to_user uuid not null references profiles on delete cascade,
+  fulfilled boolean not null,               -- "Selesai sesuai?"
+  recommend boolean,                        -- "Akan merekomendasikan?" (peminta → penyedia)
+  note text check (length(note) <= 500),    -- privat: hanya penulis & penerima
+  created_at timestamptz not null default now(),
+  unique (request_id, from_user)
+);
+
 create table contact_requests (            -- untuk penawaran barang tanpa alur tawaran
   id uuid primary key default gen_random_uuid(),
   listing_id uuid not null references listings on delete cascade,
@@ -371,21 +436,28 @@ Transisi status permintaan divalidasi di dua tempat: `lib/domain/request-status.
 
 ### RLS (inti)
 
+"Login" = akun dengan email terkonfirmasi. "Nomor terverifikasi" = `is_phone_verified(auth.uid())`.
+
 | Tabel | select | insert/update/delete |
 |-------|--------|----------------------|
-| profiles | publik (display_name saja via view) | pemilik |
+| profiles | publik via view `public_profiles` (display_name, home_area, badge, completed_count, % rekomendasi) | pemilik (kecuali kolom agregat & `phone_verified_at`, hanya trigger/server) |
 | private_contacts | **pemilik saja** | pemilik |
-| raw_posts | pemilik | pemilik + `is_campus_verified` |
-| listings | publik jika `status in ('active','paused')`; pemilik semua | pemilik + verified |
-| requests | publik (kolom aman, untuk /r/slug & jelajah); pemilik semua | insert: pemilik + verified; update status: pemilik atau penyedia dengan offer accepted (hanya `in_progress`/`done`) |
+| raw_posts | pemilik | login |
+| listings | publik jika `status in ('active','paused')`; pemilik semua | **nomor terverifikasi** |
+| requests | publik (kolom aman, untuk /r/slug, papan, jelajah); pemilik semua | insert: login (akun baru maks 3 terbuka, dicek trigger); update status: pemilik, atau penyedia dengan offer accepted (hanya `in_progress`/`done`) |
 | request_routes | penyedia terkait; pemilik permintaan | service role |
-| offers | penyedia pembuat + pemilik permintaan | insert: penyedia verified yang ada di `request_routes` **atau** permintaan publik di kategorinya; update: pemilik permintaan (accept/decline), penyedia (withdraw) |
+| offers | penyedia pembuat + pemilik permintaan | insert: **nomor terverifikasi**, permintaan masih `open/offered`, bukan permintaan sendiri; update: pemilik permintaan (accept/decline), penyedia (withdraw) |
 | order_batches, order_lines | **pemilik saja** | pemilik |
-| contact_requests | requester atau owner | insert: requester verified; update: owner |
+| feedback | penulis + penerima | insert: pihak dari offer `accepted` setelah status `done`, sekali per pihak |
+| communities | publik (nama, jenis, area) | insert: login; update: koordinator |
+| community_members | anggota komunitas yang sama | insert: lewat `invite_code` (RPC); delete: diri sendiri atau koordinator |
+| vouches | publik (untuk badge) | koordinator komunitas tersebut |
+| contact_requests | requester atau owner | insert: nomor terverifikasi; update: owner |
+| reports | (tidak ada, hanya server/admin) | login |
 | notifications | pemilik | service role |
 | events | (tidak ada) | insert server |
 
-`is_campus_verified` diisi trigger `on auth.users insert` berdasarkan domain di tabel `allowed_domains`.
+`phone_verified_at` diisi trigger dari `auth.users.phone_confirmed_at` setelah OTP SMS (Supabase Phone Auth, ditautkan ke akun email yang sama). Di prototipe 30 Nov, kolom ini diisi lewat seed untuk akun demo (🧪).
 
 ### RPC
 
@@ -402,23 +474,30 @@ language sql stable as $$
          + 0.3 * schedule_fit(l.schedule, r.needed_at)          -- 0..1, 1 bila needed_at null
          + 0.2 * least(1, similarity(l.title, r.need_text) * 2)
          + 0.1 * provider_activity(l.user_id)                   -- 0..1 dari tawaran 14 hari terakhir
+         + 0.15 * (exists (select 1 from vouches v               -- bonus: dikenal komunitas peminta
+                           where v.community_id = r.community_id and v.provider_id = l.user_id))::int
          )::real as score,
          'rute/area + jadwal' as reason
   from listings l, r
   where l.status = 'active' and l.kind = r.kind
     and (r.category is null or l.category = r.category)
     and l.user_id <> r.user_id
+    and is_phone_verified(l.user_id)
     and (l.capacity is null or l.capacity_used < l.capacity)
   order by score desc
   limit p_limit;
 $$;
 ```
 
+- Skor **tidak** memakai atribut status pengguna. Faktornya hanya kecocokan layanan, keaktifan, dan pengakuan komunitas.
 - Server menyimpan hasil dengan `score ≥ 0.35` ke `request_routes` lalu membuat notifikasi.
 - `match_listing(listing_id)`: kebalikan, kandidat permintaan `open` untuk penawaran baru.
 - `search_listings(...)`: FTS + trigram + filter (harga `null` dan kondisi `unknown` tidak dibuang, hanya diurutkan di akhir).
 - `get_contact(p_request_id | p_listing_id)` `security definer`: kontak hanya dikembalikan jika pemanggil adalah pihak dari offer `accepted` atau contact_request `approved`. Setiap akses dicatat.
-- `community_stats(from, to)` `security definer`, hanya untuk `is_coordinator`: agregat per kategori per minggu, tanpa identitas.
+- `community_stats(community_id, from, to)` `security definer`, hanya untuk koordinator komunitas tersebut: agregat per kategori per minggu, tanpa identitas.
+- `community_digest(community_id)`: teks rekap permintaan terbuka di komunitas (kebutuhan, area, waktu, link `/r/slug`), tanpa nama dan kontak, siap disalin ke grup WA.
+- `join_community(invite_code)` `security definer`: menambahkan pemanggil sebagai anggota.
+- Trigger `after insert on feedback` memperbarui `completed_count`, `recommend_yes`, dan `recommend_total` di profil penyedia.
 
 ### View metrik (0003_metrics.sql)
 
@@ -562,6 +641,13 @@ Golden set dibuat tim dari pesan rekaan bergaya nyata, bukan salinan pesan orang
 | `POST /api/offers` | `{request_id, listing_id?, price?, proposed_time?, note?}` | offer |
 | `PATCH /api/offers/:id` | `{action: accept \| decline \| withdraw}` | `{offer, request, whatsapp_link?}` |
 | `POST /api/recaps` | `{text, listing_id?}` | `{batch, lines[], totals, needs_confirmation[]}` |
+| `GET /api/board` | `category?, areas?, page` | `{requests[]}` (permintaan terbuka, kolom aman) |
+| `POST /api/feedback` | `{request_id, fulfilled, recommend?, note?}` | feedback |
+| `POST /api/communities` | `{name, kind, areas}` | `{community, invite_link}` |
+| `POST /api/communities/join` | `{invite_code}` | membership |
+| `POST/DELETE /api/communities/:id/vouches` | `{provider_id}` | vouch |
+| `GET /api/communities/:id/digest` | (tidak ada) | `{text}` |
+| `POST /api/reports` | `{listing_id? \| request_id? \| user_id?, reason}` | report |
 | `GET /api/search` | `q, overrides…, page` | `{filters, results[], mode, total}` |
 | `POST /api/contact-requests` | `{listing_id, message?}` | `{status, whatsapp_link?}` |
 | `GET /api/cron/escalate` | header `CRON_SECRET` | eskalasi permintaan > 2 jam tanpa tawaran |
@@ -596,6 +682,9 @@ export default function manifest(): MetadataRoute.Manifest {
 - Kontak di `private_contacts`, diakses lewat `get_contact` yang mencatat siapa yang membuka.
 - Rekap order privat dan dihapus otomatis setelah 30 hari. Raw post 180 hari. Permintaan selesai dianonimkan 90 hari setelah ditutup (cron).
 - Dasbor komunitas hanya mengakses agregat lewat `community_stats`.
+- **Minimisasi data (UU PDP No. 27/2022):** tidak ada kolom status mahasiswa, institusi, KTP, alamat lengkap, atau lokasi real-time. Nomor HP terverifikasi disimpan di Supabase Auth dan tidak pernah tampil publik. Pengguna bisa mengunduh dan menghapus datanya dari `/me`.
+- Catatan `feedback` privat; publik hanya melihat agregat.
+- Anti-penyalahgunaan tanpa gerbang domain: batas akun baru (trigger), rate limit per user + per IP, jeda otomatis setelah 3 laporan dari akun berbeda.
 - Input dibatasi 8.000 karakter. React escape default, tanpa `dangerouslySetInnerHTML`.
 
 ## 9. Environment
@@ -608,7 +697,10 @@ SUPABASE_SERVICE_ROLE_KEY=
 OPENAI_API_KEY=
 OPENAI_MODEL=gpt-4.1-mini        # ganti ke model mini terbaru yang tersedia
 AGENT_DISABLED=0                 # 1 = paksa fallback
-ALLOWED_EMAIL_DOMAINS=mahasiswa.itb.ac.id,itb.ac.id
+TWILIO_ACCOUNT_SID=              # OTP SMS via Supabase Phone Auth (P1)
+TWILIO_AUTH_TOKEN=
+TWILIO_VERIFY_SERVICE_SID=
+NEW_ACCOUNT_MAX_OPEN_REQUESTS=3
 ROUTE_MIN_SCORE=0.35
 ESCALATE_AFTER_MINUTES=120
 CRON_SECRET=
@@ -623,7 +715,8 @@ VAPID_PRIVATE_KEY=               # P1
 |-----------------|------------------------------------|
 | Bot WhatsApp/Telegram (forward pesan ke bot) | Endpoint baru memanggil `extract` yang sama; `post_source` tambah `bot` |
 | Pencarian/routing semantik | Kolom `embedding vector(1536)` + pgvector; skor teks di `route_request` diganti similarity vektor |
-| Multi-kampus | Kolom `campus` di profiles; tambah ke listings/requests + RLS per kampus + `allowed_domains` |
-| Reputasi penyedia | Dari `offers` accepted + `requests` done, dengan konfirmasi dua pihak |
+| Multi-kota | Taksonomi area per wilayah di `lib/domain/locations`; kolom `region` di listings/requests/communities |
+| Reputasi penyedia lebih kaya | Sudah ada dasar dari `feedback` + `completed_count`; tambah metrik ketepatan waktu dari timestamp status |
+| Verifikasi identitas opsional | Integrasi penyedia e-KYC berizin, simpan hanya status hasil (bukan dokumen), sesuai UU PDP |
 | Skala | Routing dipindah ke Supabase Edge Function / queue (pgmq) bila `after()` tidak cukup |
 | Moderasi | Tabel `reports` → dashboard admin sederhana |
