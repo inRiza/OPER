@@ -168,7 +168,7 @@ sequenceDiagram
     API->>FB: regex harga + kamus area/hari
     FB-->>API: draf dasar
   end
-  API->>API: cek silang angka ke teks sumber; hitung field kosong → pertanyaan
+  API->>API: cek silang angka ke teks sumber, hitung field kosong → pertanyaan
   API-->>App: draf + pertanyaan ("Ada layanan express?") + kontak terdeteksi
   P->>App: Edit, jawab/lewati pertanyaan, (opsional) simpan kontak privat
   alt nomor belum terverifikasi
