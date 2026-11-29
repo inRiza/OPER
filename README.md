@@ -18,12 +18,29 @@ Chat ──▶ Penawaran ──▶ Selesai ──▶ Ulasan
 - [Arsitektur](docs/ARCHITECTURE.md): stack, struktur repo, skema DB + RLS, desain AI, API, keamanan
 - [Roadmap](docs/ROADMAP.md): milestone sampai Final Day 16 Des, pembagian peran
 - [TODO](docs/TODO.md): daftar kerja rinci, mencakup riset lapangan, uji, kode, proposal, dan video
+- [TICKET](docs/TICKET.md): tiket kerja per folder (`oper-fe`, `oper-be`, `oper-agent`) dengan status dan kriteria selesai
+
+## Struktur & menjalankan
+
+```
+oper-fe/     Next.js (UI, PWA, route handler /api/*)      → di-deploy ke Vercel
+oper-be/     domain, data seed, pencarian (nanti Neon)
+oper-agent/  parse kueri, Tanya AI, kartu kebutuhan, draf jasa, guard, fallback
+```
+
+```bash
+npm install
+cp oper-fe/.env.example oper-fe/.env.local   # isi OPENAI_API_KEY (opsional)
+npm run dev                                   # http://localhost:3000
+```
+
+Tanpa `OPENAI_API_KEY` (atau pilih "Mesin aturan" di app), semua fitur AI memakai fallback. Daftar tiket kerja ada di [docs/TICKET.md](docs/TICKET.md).
 
 ## Platform
 **PWA**: satu aplikasi web. Di desktop dibuka di browser seperti web biasa; di HP bisa di-install ke home screen dan terasa seperti app native (fullscreen, ikon, notifikasi push).
 
 ## Stack
-Next.js 15 (PWA, Serwist) · Vercel AI SDK + OpenAI (streaming, tool calling, fallback tanpa AI) · Supabase (Postgres FTS + pg_trgm, Auth email + OTP SMS, RLS, Realtime untuk chat) · Vercel
+Next.js 16 (PWA) · Tailwind v4 · motion · OpenAI (streaming, pilihan model di app, fallback tanpa AI) · Neon Postgres (rencana, lihat TICKET) · Vercel
 
 ## Status
 Lihat tabel status fitur di [PRD §11](docs/PRD.md#11-ruang-lingkup-rilis--status). Label yang dipakai di seluruh dokumen dan demo:
