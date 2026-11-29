@@ -1,0 +1,10 @@
+{
+  "name": "oper",
+  "private": true,
+  "workspaces": ["oper-fe", "oper-be", "oper-agent"],
+  "scripts": {
+    "dev": "npm run dev -w oper-fe",
+    "build": "npm run build -w oper-fe",
+    "typecheck": "npm run typecheck -w oper-fe"
+  }
+}
