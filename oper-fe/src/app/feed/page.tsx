@@ -7,7 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CalendarClock, CheckCircle2, Coins, HandHelping, Hourglass, MapPin, Megaphone, Plus, Route, Share2, Users } from "lucide-react";
 import { CATEGORIES, areaShort, catLabel, rupiah, timeAgo, withNeighbors } from "@oper/be/domain";
 import { CatIcon } from "@/components/icons";
-import { Avatar, Empty, Unknown } from "@/components/ui";
+import { Avatar, Empty, Meta, Unknown } from "@/components/ui";
 import { useStore } from "@/lib/store";
 
 export default function Feed() {
@@ -36,18 +36,18 @@ export default function Feed() {
   };
 
   return (
-    <div className="page pt-5">
+    <div className="page page-head">
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="h1">Sekitar</h1>
-          <p className="muted text-[13.5px] mt-1">Kebutuhan warga di {areaShort(area)} dan area sebelah.</p>
+          <p>Kebutuhan warga di {areaShort(area)} dan area sebelah.</p>
         </div>
         <Link href="/need/new" className="btn btn-sm btn-soft">
           <Plus size={15} /> Posting
         </Link>
       </div>
 
-      <div className="chips mt-4">
+      <div className="chips mt-6">
         {role === "provider" && (
           <button className={`chip ${mineOnly ? "on" : ""}`} onClick={() => setMineOnly((v) => !v)} aria-pressed={mineOnly}>
             <HandHelping size={14} /> Yang bisa saya kerjakan
@@ -66,11 +66,11 @@ export default function Feed() {
       {list.length === 0 ? (
         <div className="mt-6">
           <Empty icon={<Megaphone size={26} />} title="Belum ada kebutuhan di sini">
-            <p className="muted text-[13.5px] mt-1">Coba filter lain atau posting kebutuhanmu.</p>
+            <p className="muted text-base mt-2">Coba filter lain atau posting kebutuhanmu.</p>
           </Empty>
         </div>
       ) : (
-        <ul className="mt-2">
+        <ul className="post-list mt-4">
           <AnimatePresence initial={false}>
             {list.map((n) => {
               const offered = offeredNeeds.includes(n.id);
@@ -78,21 +78,21 @@ export default function Feed() {
               const fresh = Date.now() - n.createdAt < 60_000;
               return (
                 <motion.li key={n.id} layout={!reduce} className="post" data-new={fresh} initial={reduce ? false : { opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 380, damping: 32 }}>
-                  <Avatar name={n.author} size={42} />
+                  <Avatar name={n.author} size={40} />
                   <div className="min-w-0">
                     <div className="post-head">
                       <b>{n.author}</b>
-                      {n.mine && <span className="pill pill-brand !py-0.5">Kamu</span>}
-                      <span className="muted">· {areaShort(n.areas[0] ?? area)} · {timeAgo(n.createdAt)}</span>
+                      {n.mine && <span className="pill pill-brand">Kamu</span>}
+                      <Meta className="muted" items={[areaShort(n.areas[0] ?? area), timeAgo(n.createdAt)]} />
                     </div>
                     <p className="post-text">{n.text}</p>
-                    <div className="flex flex-wrap gap-1.5 mt-2.5">
+                    <div className="post-tags">
                       <span className="pill pill-brand">
                         <CatIcon code={n.category} size={11} /> {n.category ? catLabel(n.category) : "Lainnya"}
                       </span>
                       {n.routeFrom && n.routeTo ? (
                         <span className="pill">
-                          <Route size={11} /> {areaShort(n.routeFrom)} → {areaShort(n.routeTo)}
+                          <Route size={11} /> {areaShort(n.routeFrom)} – {areaShort(n.routeTo)}
                         </span>
                       ) : (
                         <span className="pill">
@@ -143,7 +143,6 @@ export default function Feed() {
                             router.push(`/chat/${id}`);
                           }}
                         >
-                          {!offered && <span className="cta-shine" aria-hidden="true" />}
                           <HandHelping size={15} />
                           <span>{offered ? "Buka chat" : "Tawarkan bantuan"}</span>
                         </button>
@@ -162,8 +161,8 @@ export default function Feed() {
         </ul>
       )}
       {role === "requester" && (
-        <p className="text-[12px] muted text-center mt-5">
-          Kamu sedang memakai peran peminta. Ganti ke peran penyedia di <Link href="/me" className="link !text-[12px]">Saya</Link> untuk mencoba &quot;Tawarkan bantuan&quot;.
+        <p className="footnote mt-6">
+          Kamu sedang memakai peran peminta. Ganti ke peran penyedia di <Link href="/me" className="link !text-xs">Saya</Link> untuk mencoba &quot;Tawarkan bantuan&quot;.
         </p>
       )}
     </div>

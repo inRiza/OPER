@@ -6,7 +6,7 @@ import { Check, Clock, MapPin, Plus, Route, Truck } from "lucide-react";
 import { areaShort, catLabel, isNeighborOnly, isOpenAt } from "@oper/be/domain";
 import { priceFrom, priceUnit, provider, type Service } from "@oper/be/seed";
 import { useStore } from "@/lib/store";
-import { Avatar, Price, TrustBadges, Unknown } from "./ui";
+import { Avatar, Meta, Price, TrustBadges, Unknown, cleanTitle } from "./ui";
 
 type Props = { s: Service; cite?: number; highlight?: boolean; compact?: boolean };
 
@@ -18,15 +18,15 @@ export const ServiceCard = forwardRef<HTMLDivElement, Props>(function ServiceCar
   const neighbor = isNeighborOnly(s.areas, area);
 
   return (
-    <div ref={ref} className="relative" data-svc={s.id}>
+    <div ref={ref} className="relative h-full" data-svc={s.id}>
       {cite != null && <span className="cite-num">{cite}</span>}
       <Link href={`/s/${s.id}`} className="svc" data-hl={highlight ? "true" : undefined}>
         <div className="svc-head">
-          <Avatar name={p.name} />
+          <Avatar name={p.name} size={40} />
           <div className="min-w-0">
-            <div className="svc-title">{s.title}</div>
-            <div className="svc-who mt-0.5">
-              {p.name} · {catLabel(s.category)}
+            <div className="svc-title" title={cleanTitle(s.title)}>{cleanTitle(s.title)}</div>
+            <div className="svc-who mt-1">
+              <Meta items={[p.name, catLabel(s.category)]} />
             </div>
           </div>
           <div className="svc-price">
@@ -46,7 +46,7 @@ export const ServiceCard = forwardRef<HTMLDivElement, Props>(function ServiceCar
         <div className="svc-meta">
           {open === true && (
             <span className="pill pill-success">
-              <span className="pulse" />
+              <Clock size={11} />
               Buka sekarang
             </span>
           )}
@@ -60,7 +60,7 @@ export const ServiceCard = forwardRef<HTMLDivElement, Props>(function ServiceCar
           {s.routeFrom && s.routeTo ? (
             <span className="pill">
               <Route size={11} />
-              {areaShort(s.routeFrom)} → {areaShort(s.routeTo)}
+              {areaShort(s.routeFrom)} – {areaShort(s.routeTo)}
             </span>
           ) : (
             <span className="pill">
@@ -86,7 +86,7 @@ export const ServiceCard = forwardRef<HTMLDivElement, Props>(function ServiceCar
       </Link>
       {!compact && (
         <button
-          className={`btn btn-sm absolute right-3 bottom-[10px] ${inCompare ? "btn-soft" : ""}`}
+          className={`btn btn-sm absolute right-4 bottom-4 ${inCompare ? "btn-soft" : ""}`}
           onClick={() => {
             if (!inCompare && compare.length >= 4) return toast("Maksimal 4 jasa untuk dibandingkan");
             toggleCompare(s.id);

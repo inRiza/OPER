@@ -3,25 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { BadgeCheck, CheckCircle2, Clock3, X } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CheckCircle2, Clock3, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { initials, rupiah } from "@oper/be/domain";
 import type { Provider } from "@oper/be/seed";
 
-const GRADS = [
-  ["#FF9A68", "#E2553A"],
-  ["#7A6AF8", "#5B50E0"],
-  ["#2BB3A3", "#1F7A6D"],
-  ["#F2B84B", "#D98A0F"],
-  ["#E66BA0", "#B83A72"],
-  ["#5B9BF0", "#2F5BD3"],
-];
-
 export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const [a, b] = GRADS[h % GRADS.length];
   return (
-    <span className="avatar" aria-hidden="true" style={{ width: size, height: size, borderRadius: size * 0.34, fontSize: size * 0.36, background: `linear-gradient(155deg, ${a}, ${b})` }}>
+    <span className="avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}>
       {initials(name)}
     </span>
   );
@@ -52,6 +42,37 @@ export function Ticker({ value, format = rupiah }: { value: number; format?: (n:
   return <span className="tabular">{format(shown)}</span>;
 }
 
+/** Judul tampil tanpa panah; rute ditulis dengan garis sambung. */
+export const cleanTitle = (t: string) => t.replace(/\s*(→|->)\s*/g, " – ");
+
+/** Baris info pendek tanpa titik tengah: item dipisah jarak + garis tegak tipis. */
+export function Meta({ items, className = "" }: { items: React.ReactNode[]; className?: string }) {
+  const list = items.filter((x) => x !== null && x !== undefined && x !== false && x !== "");
+  return (
+    <span className={`meta ${className}`}>
+      {list.map((x, i) => (
+        <span key={i}>{x}</span>
+      ))}
+    </span>
+  );
+}
+
+/** Tombol kembali yang sama di semua halaman: ikon + teks "Kembali". */
+export function BackLink({ href }: { href?: string }) {
+  const router = useRouter();
+  if (href)
+    return (
+      <Link href={href} className="back-link">
+        <ArrowLeft size={16} /> Kembali
+      </Link>
+    );
+  return (
+    <button type="button" className="back-link" onClick={() => (window.history.length > 1 ? router.back() : router.push("/"))}>
+      <ArrowLeft size={16} /> Kembali
+    </button>
+  );
+}
+
 export function Unknown({ children = "Tidak disebut" }: { children?: React.ReactNode }) {
   return <span className="unknown">{children}</span>;
 }
@@ -59,9 +80,9 @@ export function Unknown({ children = "Tidak disebut" }: { children?: React.React
 export function Price({ value, unit, size = "md" }: { value: number | null; unit?: string | null; size?: "md" | "lg" }) {
   if (value == null) return <Unknown />;
   return (
-    <span className={size === "lg" ? "big-price" : "tabular font-extrabold"}>
+    <span className={size === "lg" ? "big-price" : "tabular font-semibold"}>
       {rupiah(value)}
-      {unit && <small className="text-[0.5em] font-semibold text-[var(--muted)] tracking-normal">/{unit}</small>}
+      {unit && <small className="text-[0.5em] font-normal text-[var(--muted)] tracking-normal">/{unit}</small>}
     </span>
   );
 }
@@ -69,7 +90,7 @@ export function Price({ value, unit, size = "md" }: { value: number | null; unit
 export function TrustBadges({ p, compact = false }: { p: Provider; compact?: boolean }) {
   const pct = p.recommendTotal ? Math.round((p.recommendYes / p.recommendTotal) * 100) : null;
   return (
-    <span className="inline-flex flex-wrap gap-1.5">
+    <span className="inline-flex flex-wrap gap-2">
       {p.verified && (
         <span className="pill pill-success" title="Nomor HP terverifikasi (simulasi dari data seed)">
           <BadgeCheck size={12} />
@@ -79,7 +100,7 @@ export function TrustBadges({ p, compact = false }: { p: Provider; compact?: boo
       {p.completed > 0 ? (
         <span className="pill pill-brand">
           <CheckCircle2 size={12} />
-          {p.completed} selesai{pct != null && !compact ? ` · ${pct}% rekomendasi` : ""}
+          {p.completed} selesai{pct != null && !compact ? `, ${pct}% rekomendasi` : ""}
         </span>
       ) : (
         <span className="pill">Baru bergabung</span>

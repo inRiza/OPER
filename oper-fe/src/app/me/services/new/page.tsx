@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Plus, Rocket, ShieldCheck, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { FileText, Plus, Send, ShieldCheck, Trash2 } from "lucide-react";
 import { AREAS, CATEGORIES, scheduleText, type AreaCode, type CategoryCode } from "@oper/be/domain";
 import { parseDraft, parseSchedule, type ServiceDraft } from "@oper/agent/parse";
 import { CatIcon } from "@/components/icons";
-import { EngineChip, Field, Unknown } from "@/components/ui";
+import { BackLink, EngineChip, Field, Unknown } from "@/components/ui";
 import { useStore } from "@/lib/store";
 
 const EXAMPLE = "servis laptop, ganti thermal paste 75rb, install ulang 100rb, bisa ke kos daerah dago dan cisitu, senin-sabtu 10-21, wa 0812 3456 7890";
@@ -53,14 +53,12 @@ export default function NewService() {
   const ok = draft && draft.category && draft.title.trim().length >= 3 && draft.areas.length > 0;
 
   return (
-    <div className="page pt-3 pb-8">
-      <button className="link mb-3" onClick={() => router.back()}>
-        <ArrowLeft size={15} /> Kembali
-      </button>
+    <div className="page page-narrow">
+      <BackLink />
       <h1 className="h1">Tawarkan jasa</h1>
-      <p className="muted text-[13.5px] mt-1">Ceritakan jasamu dengan bahasa sendiri, atau tempel teks promo lama. AI menyiapkan profil, kamu tinggal periksa.</p>
+      <p className="muted text-base mt-2">Ceritakan jasamu dengan bahasa sendiri, atau tempel teks promo lama. Oper menyiapkan drafnya, kamu tinggal periksa.</p>
 
-      <div className="mt-4">
+      <div className="mt-6">
         <span className="field-label">1. Kategori</span>
         <div className="chips">
           {CATEGORIES.map((c) => (
@@ -77,10 +75,10 @@ export default function NewService() {
         </Field>
         <div className="flex gap-2 flex-wrap">
           <button className="btn btn-soft flex-1" onClick={fill} disabled={!raw.trim() || busy}>
-            {busy ? <span className="thinking-shimmer">Menyiapkan draf…</span> : (<><Wand2 size={16} /> Isi otomatis</>)}
+            {busy ? <span className="thinking-shimmer">Menyiapkan draf…</span> : (<><FileText size={16} /> Isi otomatis</>)}
           </button>
           <button className="btn" onClick={() => setRaw(EXAMPLE)}>
-            <Sparkles size={15} /> Contoh
+            Contoh
           </button>
           <button className="btn btn-ghost" onClick={manual}>
             Isi manual
@@ -90,9 +88,9 @@ export default function NewService() {
       </div>
 
       {draft && (
-        <div className="card pad mt-5 grid gap-3 fade-in">
+        <div className="card pad mt-6 grid gap-4 fade-in">
           <div className="flex items-center gap-2">
-            <b className="text-[15px] flex-1">3. Periksa draf</b>
+            <b className="text-md flex-1">3. Periksa draf</b>
             <EngineChip mode={mode} />
           </div>
           {contacts > 0 && (
@@ -101,9 +99,9 @@ export default function NewService() {
             </div>
           )}
           {draft.questions.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
+            <div className="chips-wrap">
               {draft.questions.map((q) => (
-                <span key={q} className="unknown !py-1 !text-[12px]">
+                <span key={q} className="unknown">
                   {q}
                 </span>
               ))}
@@ -123,16 +121,16 @@ export default function NewService() {
             <input className="field" value={draft.title} onChange={(e) => upd("title", e.target.value)} maxLength={80} />
           </Field>
           <Field label="Deskripsi">
-            <textarea className="field !min-h-[80px]" value={draft.description} onChange={(e) => upd("description", e.target.value)} />
+            <textarea className="field !min-h-20" value={draft.description} onChange={(e) => upd("description", e.target.value)} />
           </Field>
           <div>
             <span className="field-label">Paket & tarif</span>
             <div className="grid gap-2">
               {draft.packages.map((p, i) => (
                 <div key={i} className="grid grid-cols-[1fr_110px_70px_auto] gap-2">
-                  <input className="field !min-h-[44px]" value={p.name} placeholder="Nama paket" onChange={(e) => upd("packages", draft.packages.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
-                  <input className="field !min-h-[44px] tabular" inputMode="numeric" value={p.priceMin ?? ""} placeholder="Tarif" onChange={(e) => upd("packages", draft.packages.map((x, j) => (j === i ? { ...x, priceMin: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null } : x)))} />
-                  <input className="field !min-h-[44px]" value={p.unit ?? ""} placeholder="/unit" onChange={(e) => upd("packages", draft.packages.map((x, j) => (j === i ? { ...x, unit: e.target.value || null } : x)))} />
+                  <input className="field field-sm" value={p.name} placeholder="Nama paket" onChange={(e) => upd("packages", draft.packages.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
+                  <input className="field field-sm tabular" inputMode="numeric" value={p.priceMin ?? ""} placeholder="Tarif" onChange={(e) => upd("packages", draft.packages.map((x, j) => (j === i ? { ...x, priceMin: e.target.value ? Number(e.target.value.replace(/\D/g, "")) : null } : x)))} />
+                  <input className="field field-sm" value={p.unit ?? ""} placeholder="/unit" onChange={(e) => upd("packages", draft.packages.map((x, j) => (j === i ? { ...x, unit: e.target.value || null } : x)))} />
                   <button className="icon-btn !h-[44px]" aria-label="Hapus paket" onClick={() => upd("packages", draft.packages.filter((_, j) => j !== i))}>
                     <Trash2 size={15} />
                   </button>
@@ -145,11 +143,11 @@ export default function NewService() {
           </div>
           <div>
             <span className="field-label">Area layanan</span>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="chips-wrap">
               {AREAS.map((a) => {
                 const on = draft.areas.includes(a.code);
                 return (
-                  <button key={a.code} className={`chip !min-h-[34px] !text-[12.5px] ${on ? "on" : ""}`} aria-pressed={on} onClick={() => upd("areas", on ? draft.areas.filter((x) => x !== a.code) : [...draft.areas, a.code as AreaCode])}>
+                  <button key={a.code} className={`chip chip-sm ${on ? "on" : ""}`} aria-pressed={on} onClick={() => upd("areas", on ? draft.areas.filter((x) => x !== a.code) : [...draft.areas, a.code as AreaCode])}>
                     {a.label}
                   </button>
                 );
@@ -157,7 +155,7 @@ export default function NewService() {
             </div>
           </div>
           <Field label="Jadwal">
-            <div className="text-[13px] mb-1.5">{draft.schedule ? scheduleText(draft.schedule) : <Unknown />}</div>
+            <div className="text-sm mb-2">{draft.schedule ? scheduleText(draft.schedule) : <Unknown />}</div>
             <input className="field" value={schedText} onChange={(e) => (setSchedText(e.target.value), upd("schedule", parseSchedule(e.target.value) ?? draft.schedule))} placeholder="ubah, mis. senin-sabtu 08-20" />
           </Field>
           <div className="flex items-center justify-between gap-3">
@@ -176,11 +174,10 @@ export default function NewService() {
               router.push(`/s/${id}`);
             }}
           >
-            <span className="cta-shine" aria-hidden="true" />
-            <Rocket size={18} />
+            <Send size={18} />
             <span>Terbitkan</span>
           </button>
-          {!ok && <p className="text-[12px] muted text-center">Lengkapi kategori, judul, dan minimal satu area.</p>}
+          {!ok && <p className="footnote">Lengkapi kategori, judul, dan minimal satu area.</p>}
         </div>
       )}
     </div>
