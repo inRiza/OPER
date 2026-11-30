@@ -2,96 +2,111 @@
 
 :root {
   color-scheme: light;
-  --ink: #171717;
-  --ink-soft: #404040;
-  --muted: #646464;
-  --muted-2: #949494;
-  --line: #e2e2e2;
-  --line-2: #efefef;
-  --line-strong: #c2c2c2;
-  --paper: #ffffff;
-  --surface: #ffffff;
-  --subtle: #f6f6f6;
-  --canvas: #f1f1f1;
-  --header-bg: #ffffffeb;
+  --ink: #1d2420;
+  --ink-soft: #3a433d;
+  --muted: #5b645c;
+  --muted-2: #868f81;
+  --line: #d3d2c7;
+  --line-2: #e2e1d8;
+  --line-strong: #a9aa9c;
+  --paper: #ecebe3;
+  --surface: #f7f6f0;
+  --subtle: #e4e3d9;
+  --canvas: #e4e3d9;
+  --header-bg: #ecebe3eb;
 
-  --brand: #048a24;
-  --brand-hi: #06ac38;
-  --brand-lo: #04781f;
-  --brand-ink: #005a24;
-  --brand-soft: #e6f3ea;
-  --brand-tint: #d4ecdb;
-  --brand-line: #9fd3ae;
-  --on-brand: #ffffff;
-  --accent: #adf07e;
+  --forest: #22302a;
+  --forest-deep: #18221d;
+  --moss: #3e6b4a;
+  --lime: #cad43a;
+  --stone: #8a9384;
+  --street: #fafaf6;
 
-    --violet: #171717;
-  --violet-soft: #efefef;
+  --brand: #3e6b4a;
+  --brand-hi: #4e8a5c;
+  --brand-lo: #2f5439;
+  --brand-ink: #24432d;
+  --brand-soft: #dde5d3;
+  --brand-tint: #cad8c0;
+  --brand-line: #9db59f;
+  --on-brand: #f7f6f0;
+  --accent: #cad43a;
 
-  --success: #047a20;
-  --success-soft: #e6f3ea;
-  --warning: #8a5300;
-  --warning-soft: #fdf3dc;
-  --danger: #b3261e;
-  --danger-soft: #fdecea;
-  --info: #1f4fbf;
-  --info-soft: #e9effb;
+  --violet: #1d2420;
+  --violet-soft: #e2e1d8;
 
-  --shadow-sm: 0 1px 2px #0000000f;
-  --shadow-md: 0 4px 16px #00000014;
+  --success: #2f6b3a;
+  --success-soft: #dde5d3;
+  --warning: #8a5a00;
+  --warning-soft: #f1e6c8;
+  --danger: #a8322a;
+  --danger-soft: #f3ded8;
+  --info: #2f5a7a;
+  --info-soft: #dde6ea;
+
+  --shadow-sm: 0 1px 0 #1d24201a;
+  --shadow-md: 0 1px 0 #1d24201a, 0 12px 28px -14px #22302a59;
   --shadow-card: var(--shadow-md);
   --shadow-panel: var(--shadow-md);
   --shadow-row: none;
+  --press: 3px 3px 0 var(--ink);
 
-  --r-tag: 4px;
-  --r-ctl: 6px;
-  --r-card: 8px;
-  --r-sheet: 12px;
+  --r-tag: 3px;
+  --r-ctl: 8px;
+  --r-card: 10px;
+  --r-sheet: 14px;
   --gutter: 16px;
   --topbar-h: 56px;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.11 0 0 0 0 0.14 0 0 0 0 0.12 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #e6e8ea;
-  --ink-soft: #c4c8cc;
-  --muted: #9aa1a6;
-  --muted-2: #6f777c;
-  --line: #2a3136;
-  --line-2: #1f2529;
-  --line-strong: #3c454b;
-  --paper: #0b0e10;
-  --surface: #13171a;
-  --subtle: #181d20;
-  --canvas: #050706;
-  --header-bg: #0b0e10eb;
+  --ink: #e7e8df;
+  --ink-soft: #c3c7bc;
+  --muted: #9ba296;
+  --muted-2: #6e766b;
+  --line: #2e3a33;
+  --line-2: #24302a;
+  --line-strong: #46544b;
+  --paper: #141b17;
+  --surface: #1b241f;
+  --subtle: #18201b;
+  --canvas: #0f1512;
+  --header-bg: #141b17eb;
 
-  --brand: #adf07e;
-  --brand-hi: #9ee86a;
-  --brand-lo: #4ade7e;
-  --brand-ink: #86efaa;
-  --brand-soft: #14261a;
-  --brand-tint: #1b3322;
-  --brand-line: #2f5a3a;
-  --on-brand: #0b0e10;
-  --accent: #adf07e;
+  --forest: #0f1512;
+  --forest-deep: #0b100d;
+  --moss: #9db59f;
+  --street: #22302a;
 
-  --violet: #e6e8ea;
-  --violet-soft: #22292d;
+  --brand: #cad43a;
+  --brand-hi: #d8e15a;
+  --brand-lo: #b5c02a;
+  --brand-ink: #dce48a;
+  --brand-soft: #263222;
+  --brand-tint: #2f3d27;
+  --brand-line: #4a5c33;
+  --on-brand: #1a2016;
+  --accent: #cad43a;
 
-  --success: #4ade7e;
-  --success-soft: #12241a;
-  --warning: #fcbb00;
-  --warning-soft: #2a2108;
-  --danger: #ff7a70;
-  --danger-soft: #2c1513;
-  --info: #90c5ff;
-  --info-soft: #132033;
+  --violet: #e7e8df;
+  --violet-soft: #24302a;
 
-  --shadow-sm: 0 1px 2px #0006;
-  --shadow-md: 0 4px 16px #0008;
+  --success: #9fd17a;
+  --success-soft: #1f2c1d;
+  --warning: #e6b84a;
+  --warning-soft: #2a2410;
+  --danger: #f08a7e;
+  --danger-soft: #2c1814;
+  --info: #9cc3e0;
+  --info-soft: #16232c;
+
+  --shadow-sm: 0 1px 0 #0006;
+  --shadow-md: 0 12px 28px -14px #000a;
+  --press: 3px 3px 0 #000;
 }
 
 @theme inline {
@@ -112,10 +127,18 @@
   --color-danger-soft: var(--danger-soft);
   --color-line-strong: var(--line-strong);
   --color-info: var(--info);
-  --color-hero: #0b1f14;
-  --color-hero-deep: #07140d;
-  --color-lime: #adf07e;
+  --color-hero: #22302a;
+  --color-hero-deep: #18221d;
+  --color-lime: #cad43a;
+  --color-forest: #22302a;
+  --color-forest-deep: #18221d;
+  --color-moss: #3e6b4a;
+  --color-stone: #8a9384;
+  --color-street: #fafaf6;
+  --color-kertas: #ecebe3;
   --font-sans: var(--font-app);
+  --font-serif: var(--ff-serif), Georgia, serif;
+  --font-hand: var(--ff-hand), "Comic Sans MS", cursive;
   --font-mono: var(--font-geist-mono);
 
   --text-xs: 12px;
@@ -802,7 +825,7 @@ textarea.field { min-height: 112px; resize: none; line-height: 1.5; }
 .fab-item { display: inline-flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px 0 8px; border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-md); font-weight: 500; font-size: 14px; }
 @media (min-width: 1024px) { .fab, .fab-menu { display: none; } }
 
-.wordmark { font-size: 22px; font-weight: 700; letter-spacing: -0.05em; line-height: 1; color: var(--ink); }
+.wordmark { font-family: var(--font-serif); font-size: 22px; font-weight: 400; letter-spacing: -0.01em; line-height: 1; color: var(--ink); }
 .oper-mark { flex: none; }
 .oper-mark path { transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .oper-logo:hover .oper-half-a, .oper-mark.is-live .oper-half-a { transform: translate(1.2px, -1.2px); }
@@ -851,3 +874,4 @@ kbd { font-family: var(--font-geist-mono), monospace; font-size: 11px; padding: 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0ms !important; animation-delay: 0ms !important; transition-duration: 0ms !important; animation-iteration-count: 1 !important; }
 }
+

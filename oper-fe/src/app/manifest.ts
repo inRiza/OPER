@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    theme_color: "#048A24",
-    background_color: "#F6F6F6",
+    theme_color: "#22302A",
+    background_color: "#ECEBE3",
     icons: [
       { src: "/brand/oper-mark.svg", sizes: "any", type: "image/svg+xml" },
       { src: "/brand/oper-maskable.svg", sizes: "any", type: "image/svg+xml", purpose: "maskable" },
