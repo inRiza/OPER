@@ -1,36 +1,36 @@
-# Arsitektur Oper
+# Oper architecture
 
-Oper berjalan sebagai satu aplikasi Next.js. Antarmuka dan route handler berada di workspace yang sama. Katalog simulasi, aturan pencarian, dan fungsi pendukung AI berasal dari dua paket TypeScript yang dipakai oleh aplikasi.
+Oper runs as a single Next.js application. The interface and route handlers live in the same workspace. The simulated catalog, search rules, and AI helper functions come from two TypeScript packages used by the app.
 
-| Workspace | Tanggung jawab |
+| Workspace | Responsibility |
 | --- | --- |
-| [`oper-fe`](../oper-fe/) | Antarmuka React, route handler Next.js, peta, dan penyimpanan status demo di browser. |
-| [`oper-be`](../oper-be/) | Kategori, area, jadwal, katalog simulasi, dan aturan penyaringan jasa. |
-| [`oper-agent`](../oper-agent/) | Penguraian kueri, rekomendasi, pembuatan draf, pemeriksaan tarif, dan cadangan berbasis aturan. |
+| [`oper-fe`](../oper-fe/) | React interface, Next.js route handlers, maps, and demo state stored in the browser. |
+| [`oper-be`](../oper-be/) | Categories, areas, schedules, the simulated catalog, and service filtering rules. |
+| [`oper-agent`](../oper-agent/) | Query parsing, recommendations, draft generation, rate checks, and the rule-based fallback. |
 
-## Cara pencarian bekerja
+## How search works
 
-1. Route `/api/search` mengubah kebutuhan yang ditulis pengguna menjadi filter melalui mesin aturan atau model OpenAI.
-2. Agen Cari menyaring katalog di browser berdasarkan kategori, area, dan filter lain yang tersedia. Hasil ditampilkan menurut jarak perkiraan dengan mempertimbangkan penyedia yang disimpan pengguna.
-3. Route `/api/agent` menyusun rekomendasi dari kandidat yang dikirim antarmuka. Nomor pada rekomendasi mengacu pada kartu jasa dan pin yang sama.
-4. Pengguna dapat membuka profil, memulai chat, atau menekan **Pesan sekarang** dari kartu hasil. Agen juga dapat menyiapkan pertanyaan untuk maksimal tiga penyedia yang dipilih pengguna.
+1. The `/api/search` route turns what the user wrote into filters, using either the rule engine or an OpenAI model.
+2. The search agent filters the catalog in the browser by category, area, and any other available filters. Results are ordered by approximate distance and take the user's saved providers into account.
+3. The `/api/agent` route builds a recommendation from the candidates sent by the interface. Each number in the recommendation refers to the matching service card and map pin.
+4. From a result card, the user can open the profile, start a chat, or tap **Pesan sekarang** (Order now). The agent can also prepare a question for up to three providers the user selects.
 
-Tarif pada kartu adalah tarif mulai. Detail tarif, satuan, dan syarat ditampilkan pada paket di profil jasa. Jam buka berasal dari jadwal pada katalog.
+Rates on cards are starting rates. Rate details, units, and terms are shown in the packages on the service profile. Opening hours come from the schedules in the catalog.
 
-## Route handler
+## Route handlers
 
-| Route | Fungsi |
+| Route | Purpose |
 | --- | --- |
-| `POST /api/search` | Menguraikan kueri menjadi filter pencarian. |
-| `POST /api/agent` | Menyusun rekomendasi berkutipan di Agen Cari. |
-| `POST /api/assistant` | Menjawab pertanyaan berdasarkan data jasa yang ditampilkan. |
-| `POST /api/need-card` | Merapikan kebutuhan menjadi kartu yang dapat diperiksa pengguna. |
-| `POST /api/services/draft` | Menyiapkan draf profil jasa dan paket. |
+| `POST /api/search` | Parses a query into search filters. |
+| `POST /api/agent` | Builds cited recommendations for the search agent. |
+| `POST /api/assistant` | Answers questions based on the service data on screen. |
+| `POST /api/need-card` | Tidies a need into a card the user can review. |
+| `POST /api/services/draft` | Prepares a draft service profile and packages. |
 
-## Data dan layanan pihak ketiga
+## Data and third-party services
 
-- Percakapan, preferensi, pesanan, dan perubahan katalog demo tersimpan di `localStorage`. Data awal berasal dari [katalog simulasi](../oper-be/src/seed.ts). Penyimpanan bersama dan komunikasi lintas perangkat merupakan rencana pengembangan.
-- [Leaflet](https://leafletjs.com/) menampilkan peta dari [OpenStreetMap](https://www.openstreetmap.org/copyright). [OSRM](https://project-osrm.org/) menghitung rute. Jika GPS diaktifkan, permintaan rute dapat menyertakan koordinat pengguna. Pin penyedia memakai lokasi perkiraan dan pergerakan pada layar pesanan disimulasikan.
-- Integrasi OpenAI bersifat opsional. Mesin aturan menangani fungsi AI saat model dimatikan atau kunci API kosong. Alur pembuatan draf menyamarkan pola kontak yang dikenali sebelum mengirim masukan ke model. Pemeriksaan nominal tarif berlaku pada teks akhir rekomendasi.
+- Conversations, preferences, orders, and demo catalog changes are stored in `localStorage`. The initial data comes from the [simulated catalog](../oper-be/src/seed.ts). Shared storage and cross-device communication are planned.
+- [Leaflet](https://leafletjs.com/) renders maps from [OpenStreetMap](https://www.openstreetmap.org/copyright). [OSRM](https://project-osrm.org/) calculates routes. When GPS is enabled, route requests may include the user's coordinates. Provider pins use approximate locations, and movement on the order screen is simulated.
+- The OpenAI integration is optional. The rule engine handles AI features when the model is turned off or the API key is empty. The draft flow masks recognizable contact patterns before sending input to the model. Rate amounts are checked in the final recommendation text.
 
-Lihat [alur penggunaan](FLOWS.md) dan [panduan menjalankan demo](../README.md#jalankan-demo).
+See the [user flows](FLOWS.md) and the [guide to running the demo](../README.md#run-the-demo).

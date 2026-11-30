@@ -1,29 +1,29 @@
-# Alur penggunaan Oper
+# Oper user flows
 
-Oper mempertemukan dua cara untuk mendapatkan jasa. Peminta dapat mencari penyedia di katalog atau memasang permintaan di papan **Sekitar**.
+Oper brings together two ways to get a service done. Requesters can search for providers in the catalog or post a request on the **Sekitar** (Nearby) board.
 
-## Mencari jasa
+## Searching for a service
 
-1. Buka **Cari** dan tulis kebutuhan, misalnya “cari jasa print dekat Sekeloa”.
-2. Lihat pilihan penyedia pada peta dan kartu hasil. Profil jasa berisi paket, tarif mulai, jadwal, dan area layanan.
-3. Pilih **Chat** untuk menanyakan detail, **Pesan sekarang** untuk membuat pesanan demo, atau **Simpan** agar penyedia dipertimbangkan pada pencarian berikutnya.
-4. Untuk menanyakan ketersediaan ke beberapa penyedia sekaligus, periksa draf pertanyaan Agen Cari, pilih maksimal tiga penyedia, lalu setujui pengiriman. Agen merangkum balasan simulasi. Peminta mengonfirmasi sendiri penawaran yang dipilih.
+1. Open **Cari** (Search) and describe what you need, for example “cari jasa print dekat Sekeloa” (a print shop near Sekeloa).
+2. Browse providers on the map and in the result cards. A service profile lists packages, starting rates, schedule, and service area.
+3. Choose **Chat** to ask for details, **Pesan sekarang** (Order now) to create a demo order, or **Simpan** (Save) so the provider is considered in your next search.
+4. To ask several providers about availability at once, review the search agent's draft question, pick up to three providers, and approve sending it. The agent summarizes the simulated replies. The requester confirms the chosen offer themselves.
 
-## Memasang kebutuhan
+## Posting a need
 
-1. Pilih **Posting kebutuhan** dan jelaskan pekerjaan yang diperlukan.
-2. Periksa kategori, area, waktu, dan anggaran pada kartu sebelum menerbitkannya.
-3. Dari papan **Sekitar**, penyedia memilih **Tawarkan bantuan**. Percakapan memuat kebutuhan yang dirujuk.
-4. Peminta menerima atau menolak penawaran dengan tarif dan jadwal yang disepakati lewat chat.
+1. Choose **Posting kebutuhan** (Post a need) and describe the job.
+2. Check the category, area, time, and budget on the card before publishing it.
+3. From the **Sekitar** board, a provider taps **Tawarkan bantuan** (Offer help). The conversation includes the referenced need.
+4. The requester accepts or declines the offer with the rate and schedule agreed in chat.
 
-## Mengikuti status pekerjaan
+## Following the job status
 
-Kartu penawaran yang diterima mencatat kesepakatan di chat. Kontrol status demo memperlihatkan pekerjaan yang disepakati, dikerjakan, selesai, dan dikonfirmasi oleh peminta. Peminta juga dapat memberi rekomendasi setelah pekerjaan selesai.
+An accepted offer card records the agreement in the chat. The demo status controls show the job as agreed, in progress, done, and confirmed by the requester. The requester can also leave a recommendation once the job is done.
 
-**Pesan sekarang** membuka halaman pesanan. Prototipe menyimulasikan penerimaan oleh penyedia dan, untuk jasa yang mendatangi pengguna, pergerakan di peta. Untuk jasa yang perlu didatangi, halaman pesanan menunjukkan rute ke lokasi perkiraan penyedia.
+**Pesan sekarang** opens the order page. The prototype simulates the provider accepting the order and, for services that come to the user, their movement on the map. For services the user has to visit, the order page shows a route to the provider's approximate location.
 
-## Menawarkan jasa
+## Offering a service
 
-Penyedia dapat menulis deskripsi jasa dengan bahasa sehari-hari. Oper menyiapkan draf judul, paket, tarif, area, dan jadwal untuk diperiksa dan disunting sebelum profil diterbitkan di katalog lokal.
+Providers can describe their service in everyday language. Oper prepares a draft title, packages, rates, area, and schedule to review and edit before the profile is published in the local catalog.
 
-Semua contoh di [galeri](SCREENSHOTS.md) memakai data simulasi. Lihat [arsitektur](ARCHITECTURE.md) untuk mengetahui asal data dan cara kerja pencarian.
+All examples in the [gallery](SCREENSHOTS.md) use simulated data. See the [architecture](ARCHITECTURE.md) for where the data comes from and how search works.
