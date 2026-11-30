@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { CalendarClock, CheckCircle2, Coins, HandHelping, Hourglass, MapPin, Megaphone, Plus, Route, Share2, Users } from "lucide-react";
 import { CATEGORIES, areaShort, catLabel, rupiah, timeAgo, withNeighbors } from "@oper/be/domain";
@@ -16,6 +16,11 @@ export default function Feed() {
   const { needs, area, role, myProviderServices, offerHelp, offeredNeeds, toast, convs } = useStore();
   const [cat, setCat] = useState<string | null>(null);
   const [mineOnly, setMineOnly] = useState(role === "provider");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
   const myCats = useMemo(() => new Set(myProviderServices.map((s) => s.category)), [myProviderServices]);
   const reach = withNeighbors([area]);
 
@@ -75,7 +80,7 @@ export default function Feed() {
             {list.map((n) => {
               const offered = offeredNeeds.includes(n.id);
               const conv = convs.find((c) => c.needId === n.id);
-              const fresh = Date.now() - n.createdAt < 60_000;
+              const fresh = now - n.createdAt < 60_000;
               return (
                 <motion.li key={n.id} layout={!reduce} className="post" data-new={fresh} initial={reduce ? false : { opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 380, damping: 32 }}>
                   <Avatar name={n.author} size={40} />
