@@ -72,6 +72,7 @@ function useOperState() {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const saved = JSON.parse(raw) as Partial<State>;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- muat state tersimpan dari localStorage sekali setelah mount (tidak tersedia saat SSR)
         setS((cur) => ({ ...cur, ...saved }));
       }
     } catch {}

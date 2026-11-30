@@ -59,7 +59,7 @@ export function LoginForm() {
     const acc = DEMOS.find((x) => x.id === d);
     if (acc) {
       auto.current = true;
-      go(acc, acc.id);
+      setTimeout(() => go(acc, acc.id), 0);
     } else if (user && !busy) router.replace(user.role === "provider" ? "/feed" : "/beranda");
   });
 

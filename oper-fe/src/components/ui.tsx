@@ -24,7 +24,6 @@ export function Ticker({ value, format = rupiah }: { value: number; format?: (n:
   useEffect(() => {
     if (reduce) {
       prev.current = value;
-      setShown(value);
       return;
     }
     const from = prev.current;
@@ -39,7 +38,7 @@ export function Ticker({ value, format = rupiah }: { value: number; format?: (n:
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [value, reduce]);
-  return <span className="tabular">{format(shown)}</span>;
+  return <span className="tabular">{format(reduce ? value : shown)}</span>;
 }
 export const cleanTitle = (t: string) => t.replace(/\s*(→|->)\s*/g, " – ");
 export function Meta({ items, className = "" }: { items: React.ReactNode[]; className?: string }) {
