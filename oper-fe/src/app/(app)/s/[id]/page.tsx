@@ -1,21 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useState } from "react";
-import { CalendarDays, Clock, HelpCircle, MapPin, MessageCircle, MessageSquareText, Route, Share2, ShieldCheck, Truck } from "lucide-react";
+import { CalendarDays, Clock, HelpCircle, MapPin, MessageSquareText, Route, Share2, ShieldCheck, Truck } from "lucide-react";
 import { areaLabel, areaShort, catLabel, isOpenAt, rupiah, scheduleText } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { AssistantPanel } from "@/components/AssistantPanel";
 import { CatIcon } from "@/components/icons";
+import { ServiceActions } from "@/components/ServiceActions";
 import { ServiceCard } from "@/components/ServiceCard";
 import { Avatar, BackLink, Empty, SectionHead, Sheet, TrustBadges, Unknown, cleanTitle } from "@/components/ui";
 import { useStore } from "@/lib/store";
 
 export default function ServicePage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
-  const { allServices, openServiceChat, role, persona, toast } = useStore();
+  const { allServices, toast } = useStore();
   const [ai, setAi] = useState(false);
   const s = allServices.find((x) => x.id === id);
   if (!s)
@@ -31,7 +31,6 @@ export default function ServicePage() {
     );
   const p = provider(s.providerId);
   const open = isOpenAt(s.schedule);
-  const mine = s.providerId === "me" || s.providerId === persona.providerId;
   const others = allServices.filter((x) => x.providerId === s.providerId && x.id !== s.id);
 
   const share = async () => {
@@ -83,6 +82,9 @@ export default function ServicePage() {
           )}
           {s.pickup == null && <Unknown>Antar-jemput tidak disebut</Unknown>}
         </div>
+        <button type="button" className="link mt-4" onClick={() => setAi(true)}>
+          <MessageSquareText size={15} /> Tanya agen tentang jasa ini
+        </button>
       </div>
 
       <div className="card pad mt-3 flex items-start gap-3">
@@ -97,8 +99,8 @@ export default function ServicePage() {
       <section className="section">
         <SectionHead title="Paket & tarif" sub="Ditulis oleh penyedia" />
         <div className="card overflow-hidden">
-          {s.packages.map((pk, i) => (
-            <div key={pk.name} className={`flex items-center justify-between gap-3 px-4 py-3 ${i ? "border-t border-[var(--line-2)]" : ""}`}>
+          {s.packages.map((pk) => (
+            <div key={pk.name} className="flex items-center justify-between gap-3 px-4 py-3">
               <div>
                 <b className="text-base block">{pk.name}</b>
                 {pk.note && <div className="text-sm muted">{pk.note}</div>}
@@ -165,24 +167,11 @@ export default function ServicePage() {
         </section>
       )}
 
-      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-4 z-10 mt-8 flex gap-2 bg-[var(--paper)] py-2">
-        <button className="icon-btn icon-btn-lg" onClick={share} aria-label="Bagikan">
+      <div className="detail-bar">
+        <button className="icon-btn icon-btn-lg" onClick={share} aria-label="Bagikan" title="Bagikan">
           <Share2 size={18} />
         </button>
-        <button className="icon-btn icon-btn-lg" onClick={() => setAi(true)} aria-label="Tanya AI tentang jasa ini" title="Tanya AI">
-          <MessageSquareText size={18} />
-        </button>
-        <button
-          className="cta flex-1"
-          disabled={mine || role === "provider"}
-          onClick={() => {
-            const cid = openServiceChat(s.id);
-            router.push(`/chat/${cid}`);
-          }}
-        >
-          <MessageCircle size={18} />
-          <span>{mine ? "Ini jasamu" : role === "provider" ? "Ganti ke peran peminta untuk chat" : `Chat ${p.name}`}</span>
-        </button>
+        <ServiceActions s={s} large className="flex-1" />
       </div>
 
       <Sheet open={ai} onClose={() => setAi(false)} label="Tanya AI">
