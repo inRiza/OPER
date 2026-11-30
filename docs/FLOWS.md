@@ -19,9 +19,11 @@ flowchart LR
   end
   Home -- "search bar / kategori" --> Search
   Search -- "Tanyakan ke penyedia" --> Conv
-  Search --> Compare["/compare?ids=…"]
-  Compare --> AI["Panel Tanya AI (bottom sheet)"]
-  Service --> AI
+  Service --> AI["Panel Tanya AI / Bantuan agen (bottom sheet)"]
+  Service -- "Pesan sekarang" --> Order["/order/[id]: Pesanan (status & peta dari sistem)"]
+  Search -- "Pesan sekarang / konfirmasi penawaran" --> Order
+  Order --> AI
+  Order --> Conv
   Search -- "pin / kartu [n]" --> Service["/s/[id]: Profil jasa"]
   AI -- "klik kutipan [n]" --> Service
   Service --> Conv["/chat/[id]: Percakapan"]
@@ -55,7 +57,7 @@ flowchart TD
   S3 --> S4[Langkah 5 · Menyusun rekomendasi<br/>/api/agent: jawaban streaming, kutipan n = nomor pin]
   S4 --> D{Langkah berikutnya}
   D -- "Tanyakan ke penyedia" --> Q[Alur 1A]
-  D -- "Bandingkan 1 2 3" --> L[/compare: tabel + ringkasan/]
+  D -- "Chat / Pesan sekarang di kartu hasil" --> O[Alur 1B]
   D -- "ketuk pin / kartu n" --> P[Profil jasa → Chat → alur 3]
   D -- "pesan lanjutan: 'yang buka sekarang aja'" --> S0
   S2 -- "0 hasil" --> N[CTA 'Posting kebutuhan' → alur 5]
@@ -136,9 +138,37 @@ sequenceDiagram
 - Bila penyedia **tidak** antar-jemput, agen memberi tahu bahwa kebutuhan dibawa ke lokasi penyedia beserta jaraknya.
 - **Prototipe:** posisi penyedia disimulasikan sepanjang rute OSRM dan perjalanan dipercepat (20–45 dtk); perkiraan tiba dihitung dengan kecepatan 18 km/jam. Versi nyata memakai lokasi langsung dari HP penyedia (P1, dengan izin).
 
+## 1B. Pesan sekarang → pesanan dipantau sistem
+
+Fitur Bandingkan dihapus. Setiap kartu jasa (Beranda, hasil Agen Cari, profil jasa) kini punya tiga aksi: **Simpan** (preferensi), **Chat**, dan **Pesan sekarang**.
+
+```mermaid
+flowchart TD
+  A[Kartu jasa / profil → Pesan sekarang] --> W[/order/id: halaman menunggu konfirmasi penjual/]
+  W -- "penjual menerima (demo: ±3,5 dtk)" --> K{Penjual datang ke pengguna?}
+  K -- "ya: antar-jemput, jastip, angkut, tebengan" --> T[Peta full width: penjual bergerak di rute jalan, sisa waktu, timeline]
+  K -- tidak --> V[Peta: rute pengguna ke lokasi penjual, alamat lengkap lewat chat]
+  T --> S[Sampai → Tandai selesai]
+  V --> S
+  W & T & V --> C[Chat penjual]
+  W & T & V --> H[Bantuan agen: tanya-jawab berkutipan dari data jasa yang dipesan]
+  AG[Agen Cari: konfirmasi penawaran] --> T2[Pesanan dibuat langsung berstatus diterima] --> K
+```
+
+**Aturan**
+- Status pesanan **dihitung dari waktu** (dipesan, diterima, berangkat, sampai), jadi tetap benar setelah halaman dimuat ulang. Ini dijalankan sistem, bukan agen.
+- Agen hanya muncul sebagai **Bantuan agen** di halaman pesanan: menjawab soal paket, tarif, dan syarat dari data jasa itu, dengan kutipan.
+- Pesanan juga membuka/meneruskan chat dengan penjual (pesan sistem "Pesanan dibuat…", lalu "Penjual menerima pesanan").
+- Daftar pesanan ada di **Saya → Pesanan**.
+- **Prototipe:** penjual menerima otomatis ±3,5 dtk, berangkat 1,5 dtk kemudian, perjalanan dipercepat menjadi 40 dtk; perkiraan tiba dihitung dengan 18 km/jam. Ditandai 🧪.
+
+**Simpan sebagai preferensi**
+- Ikon simpan di kartu jasa menyimpan jasa ke **Saya → Preferensi** (di perangkat).
+- Agen Cari mengutamakan jasa yang disimpan (seolah ±600 m lebih dekat; penjual yang sama ±300 m), menandainya "preferensimu", dan prompt agen diberi tahu `disimpan_pengguna=true` supaya menyebutnya lebih dulu bila relevan.
+
 ## 2. Tanya AI: cara kerja (pola alphaXiv)
 
-> Panel Tanya AI kini dipakai di **Bandingkan** dan **Profil jasa**. Pencarian utama memakai Agen Cari (alur 1).
+> Panel Tanya AI kini dipakai di **Profil jasa** dan sebagai **Bantuan agen** di halaman pesanan. Pencarian utama memakai Agen Cari (alur 1).
 
 ```mermaid
 sequenceDiagram
@@ -161,7 +191,7 @@ sequenceDiagram
   LLM-->>API: stream jawaban dengan penanda [n]
   API->>API: validasi: tiap angka Rp/jam di jawaban ada di data jasa [n]? kalau tidak → ganti kalimat
   API-->>UI: stream teks + daftar sumber {n → service_id}
-  UI->>U: Jawaban + chip sumber + aksi "Bandingkan [1][3]" / "Chat [1]"
+  UI->>U: Jawaban + chip sumber + aksi "Lihat [1]"
   U->>UI: "Kalau yang buka hari Minggu?"
   UI->>API: lanjut di thread yang sama
 ```
