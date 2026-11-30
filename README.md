@@ -19,6 +19,7 @@ Chat ──▶ Penawaran ──▶ Selesai ──▶ Ulasan
 - [Roadmap](docs/ROADMAP.md): milestone sampai Final Day 16 Des, pembagian peran
 - [TODO](docs/TODO.md): daftar kerja rinci, mencakup riset lapangan, uji, kode, proposal, dan video
 - [TICKET](docs/TICKET.md): tiket kerja per folder (`oper-fe`, `oper-be`, `oper-agent`) dengan status dan kriteria selesai
+- [Screenshot](docs/SCREENSHOTS.md): tangkapan layar web dan mobile, plus komposit Exhibit untuk proposal
 
 ## Struktur & menjalankan
 
