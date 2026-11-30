@@ -5,11 +5,14 @@ import { BadgeCheck, ChevronRight, ListChecks, Moon, RotateCcw, Store, UserRound
 import { areaLabel } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { ServiceCard } from "@/components/ServiceCard";
-import { Avatar, Meta, SectionHead, Ticker } from "@/components/ui";
+import { Avatar, Meta, SectionHead, Ticker, cleanTitle } from "@/components/ui";
+import { orderPhase, type Order } from "@/lib/orders";
+import { useState } from "react";
 import { useStore, type Role } from "@/lib/store";
 
 export default function Me() {
-  const { role, set, persona, area, theme, myProviderServices, allConvs, reset, toast } = useStore();
+  const { role, set, persona, area, theme, myProviderServices, allConvs, reset, toast, orders, prefs, allServices } = useStore();
+  const prefServices = allServices.filter((x) => prefs.includes(x.id));
   const p = persona.providerId ? provider(persona.providerId) : null;
   const jobs = allConvs.filter((c) => c.myRole === role && c.job);
   const done = jobs.filter((c) => c.job?.status === "done").length;
@@ -66,6 +69,30 @@ export default function Me() {
             <Ticker value={myProviderServices.length} format={String} />
           </b>
         </div>
+      </section>
+
+      {role === "requester" && orders.length > 0 && (
+        <section className="section">
+          <SectionHead title="Pesanan" sub="Status dan perjalanan dipantau sistem" />
+          <div className="grid gap-2">
+            {orders.map((o) => (
+              <OrderRow key={o.id} o={o} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section className="section">
+        <SectionHead title="Preferensi" sub="Jasa yang kamu simpan. Agen Cari mengutamakannya saat mencari kebutuhan yang cocok." />
+        {prefServices.length ? (
+          <div className="list">
+            {prefServices.map((x) => (
+              <ServiceCard key={x.id} s={x} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm muted">Belum ada. Tekan ikon simpan di kartu jasa untuk menjadikannya preferensi.</p>
+        )}
       </section>
 
       {myProviderServices.length > 0 && (
@@ -128,5 +155,27 @@ export default function Me() {
         Oper tidak meminta KTP, status, atau institusi. Kepercayaan dibangun dari nomor terverifikasi, pekerjaan selesai, dan konfirmasi pelanggan.
       </p>
     </div>
+  );
+}
+
+function OrderRow({ o }: { o: Order }) {
+  const { allServices } = useStore();
+  const [now] = useState(() => Date.now());
+  const svc = allServices.find((x) => x.id === o.serviceId);
+  if (!svc) return null;
+  const ph = orderPhase(o, now);
+  const label = { waiting: "Menunggu konfirmasi", accepted: "Diterima", otw: "Dalam perjalanan", arrived: "Sudah sampai", visit: "Datang ke penjual", done: "Selesai" }[ph];
+  return (
+    <Link href={`/order/${o.id}`} className="order-row">
+      <Avatar name={provider(svc.providerId).name} size={40} />
+      <span className="min-w-0 flex-1">
+        <b className="block truncate">{cleanTitle(svc.title)}</b>
+        <span className="text-sm muted">
+          <Meta items={[provider(svc.providerId).name, new Date(o.createdAt).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })]} />
+        </span>
+      </span>
+      <span className={`pill ${ph === "done" ? "" : "pill-success"}`}>{label}</span>
+      <ChevronRight size={16} className="muted" />
+    </Link>
   );
 }

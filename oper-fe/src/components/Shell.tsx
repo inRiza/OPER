@@ -18,14 +18,14 @@ const LINKS = [
   { href: "/me", label: "Saya", icon: User },
 ];
 
-const active = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/search" && (path.startsWith("/s/") || path.startsWith("/compare"))));
+const active = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/search" && path.startsWith("/s/")) || (href === "/me" && path.startsWith("/order")));
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const { unread, toastMsg, theme, set, role, persona, navCollapsed } = useStore();
   const [fab, setFab] = useState(false);
-  const hideFab = /^\/(chat\/.+|s\/|search|need\/new|me\/services\/new|compare)/.test(path);
+  const hideFab = /^\/(chat\/.+|s\/|search|need\/new|me\/services\/new|order)/.test(path);
 
   return (
     <div className="app-frame" data-nav={navCollapsed ? "collapsed" : undefined}>

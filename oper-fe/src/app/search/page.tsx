@@ -3,27 +3,25 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, Crosshair, LoaderCircle, Map as MapIcon, MapPin, Maximize2, Megaphone, MessageCircle, MessageSquareText, RotateCcw, Scale } from "lucide-react";
+import { ArrowUp, Check, Crosshair, LoaderCircle, Map as MapIcon, MapPin, Maximize2, Megaphone, MessageSquareText, RotateCcw } from "lucide-react";
 import { AREA_CENTER, areaShort, catLabel, distanceKm, isOpenAt, kmText, nearestArea, rupiah, serviceLocation, type LatLng } from "@oper/be/domain";
 import { publicSummary, searchServices, type Filters } from "@oper/be/search";
 import { priceFrom, priceUnit, provider, type Service } from "@oper/be/seed";
 import { parseQuery } from "@oper/agent/parse";
 import { Answer, SEP } from "@/components/AssistantPanel";
-import { ResultsMap, roadPath, type MapPhase, type Pin, type Track } from "@/components/ResultsMap";
+import { ResultsMap, type MapPhase, type Pin } from "@/components/ResultsMap";
 import { RotatingPlaceholder } from "@/components/RotatingPlaceholder";
 import { EngineChip, Meta, Unknown, cleanTitle } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { suggestQuestion } from "@/lib/sim";
+import { ServiceActions } from "@/components/ServiceActions";
 import { AgentMsg, AskProposal, AskTurn, type AskTurnData, type Hit } from "@/components/AskFlow";
 
-/** Pelacakan penyedia menuju pengguna (SIMULASI: perjalanan dipercepat untuk demo). */
-type TrackTurn = { id: string; role: "track"; n: number; name: string; convId: string; verb: string; path: [number, number][]; km: number; eta: number; start: number; dur: number };
 type Turn =
   | { id: string; role: "user"; text: string }
   | { id: string; role: "agent"; text: string; step: number; done: boolean; hits: Hit[]; filters: Filters | null; place: string; mode?: "ai" | "rules"; flagged?: boolean; error?: boolean }
-  | { id: string; role: "note"; text: string }
-  | AskTurnData
-  | TrackTurn;
+  | { id: string; role: "note"; text: string; href?: string; cta?: string }
+  | AskTurnData;
 type AgentTurn = Extract<Turn, { role: "agent" }>;
 
 const STEPS = ["Memahami kebutuhan", "Memindai sekitar", "Menemukan bantuan terdekat", "Menghubungkan jalur", "Menyusun rekomendasi"];
@@ -41,9 +39,6 @@ const NO_HITS: Hit[] = [];
 const uid = () => Math.random().toString(36).slice(2, 9);
 
 
-/** Jasa yang penyedianya datang ke pengguna → bisa dilacak di peta. */
-const comesToUser = (s: Service) => s.pickup === true || ["jastip", "angkut", "tebengan"].includes(s.category);
-const verbFor = (s: Service) => ({ laundry: "untuk menjemput cucianmu", jastip: "untuk mengantar titipanmu", angkut: "untuk mengangkut barangmu", tebengan: "untuk menjemputmu" })[s.category as string] ?? "menuju lokasimu";
 
 /** Teks kebutuhan = pesan pengguna terakhir sebelum giliran ke-i. */
 const needOf = (turns: Turn[], i: number) => {
@@ -60,41 +55,16 @@ function refine(next: Filters, prev: Filters | null): Filters {
   return { ...prev, maxPrice: next.maxPrice ?? prev.maxPrice, unit: next.unit ?? prev.unit, pickup: next.pickup ?? prev.pickup, openNow: next.openNow || prev.openNow, isQuestion: next.isQuestion };
 }
 
-function pathKm(path: [number, number][]) {
-  let km = 0;
-  for (let i = 1; i < path.length; i++) km += distanceKm({ lat: path[i - 1][0], lng: path[i - 1][1] }, { lat: path[i][0], lng: path[i][1] });
-  return km;
-}
-
-/** Titik di jalur setelah menempuh pecahan `p` dari total panjang. */
-function pointAt(path: [number, number][], p: number): LatLng {
-  if (path.length < 2 || p <= 0) return { lat: path[0][0], lng: path[0][1] };
-  const segs: number[] = [];
-  for (let i = 1; i < path.length; i++) segs.push(distanceKm({ lat: path[i - 1][0], lng: path[i - 1][1] }, { lat: path[i][0], lng: path[i][1] }));
-  let left = segs.reduce((a, b) => a + b, 0) * Math.min(1, p);
-  for (let i = 0; i < segs.length; i++) {
-    if (left <= segs[i] || i === segs.length - 1) {
-      const k = segs[i] ? Math.min(1, left / segs[i]) : 1;
-      return { lat: path[i][0] + (path[i + 1][0] - path[i][0]) * k, lng: path[i][1] + (path[i + 1][1] - path[i][1]) * k };
-    }
-    left -= segs[i];
-  }
-  const last = path[path.length - 1];
-  return { lat: last[0], lng: last[1] };
-}
-
-const progressOf = (t: TrackTurn, now: number) => Math.min(1, Math.max(0, (now - t.start) / t.dur));
 
 function AgentView() {
   const params = useSearchParams();
   const router = useRouter();
-  const { area, set, allServices, model, theme, agentAsk, agentChoose, persona } = useStore();
+  const { area, set, allServices, model, theme, agentAsk, agentChoose, persona, allConvs, placeOrder, prefs } = useStore();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<number | null>(null);
   const [gps, setGps] = useState<LatLng | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   // Tampilan: "full" = chat penuh (default, peta kecil di dalam chat); "sheet" = peta penuh + chat sebagai sheet.
   const [view, setView] = useState<"full" | "sheet">("full");
   const [sheet, setSheet] = useState(SNAPS[1]);
@@ -108,23 +78,13 @@ function AgentView() {
   const me: LatLng = gps ?? AREA_CENTER[area];
   const place = gps ? `lokasimu (dekat ${areaShort(area)})` : areaShort(area);
   const latest = [...turns].reverse().find((t): t is AgentTurn => t.role === "agent" && t.step >= 1);
-  const trackTurn = [...turns].reverse().find((t): t is TrackTurn => t.role === "track");
   const phase: MapPhase = !latest ? "idle" : latest.step >= 2 ? "found" : "scan";
   const hits = useMemo(() => latest?.hits ?? NO_HITS, [latest]);
-  const pins: Pin[] = useMemo(() => (trackTurn ? [] : hits.map((h) => ({ n: h.n, id: h.service.id, lat: h.loc.lat, lng: h.loc.lng, title: cleanTitle(h.service.title) }))), [hits, trackTurn]);
+  const pins: Pin[] = useMemo(() => hits.map((h) => ({ n: h.n, id: h.service.id, lat: h.loc.lat, lng: h.loc.lng, title: cleanTitle(h.service.title) })), [hits]);
 
-  const tp = trackTurn ? progressOf(trackTurn, now) : 0;
-  const track: Track | null = useMemo(() => {
-    if (!trackTurn) return null;
-    const left = Math.max(0, Math.ceil(trackTurn.eta * (1 - tp)));
-    return { path: trackTurn.path, pos: pointAt(trackTurn.path, tp), arrived: tp >= 1, label: tp >= 1 ? `${trackTurn.name} sudah sampai` : `${trackTurn.name}, ±${left} mnt` };
-  }, [trackTurn, tp]);
 
-  const status = trackTurn
-    ? tp >= 1
-      ? `${trackTurn.name} sudah sampai`
-      : `${trackTurn.name} menuju lokasimu`
-    : latest && !latest.done
+  const status =
+    latest && !latest.done
       ? latest.step === 1
         ? `Memindai sekitar ${latest.place}…`
         : latest.step === 2
@@ -136,21 +96,16 @@ function AgentView() {
             : null
       : null;
 
-  // Jam untuk animasi pelacakan
-  const tracking = !!trackTurn && tp < 1;
-  useEffect(() => {
-    if (!tracking) return;
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, [tracking]);
 
-  const milestone = tp >= 1 ? 3 : tp >= 0.85 ? 2 : tp >= 0.5 ? 1 : 0;
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns, milestone]);
+  }, [turns]);
 
   const patchAsk = (id: string, p: Partial<AskTurnData>) => setTurns((ts) => ts.map((t) => (t.id === id && t.role === "ask" ? { ...t, ...p } : t)));
   const patch = (id: string, p: Partial<AgentTurn>) => setTurns((ts) => ts.map((t) => (t.id === id && t.role === "agent" ? { ...t, ...p } : t)));
+
+  const prefProviders = useMemo(() => new Set(allServices.filter((x) => prefs.includes(x.id)).map((x) => x.providerId)), [allServices, prefs]);
+  const prefBoost = useCallback((x: Service) => (prefs.includes(x.id) ? 0.6 : prefProviders.has(x.providerId) ? 0.3 : 0), [prefs, prefProviders]);
 
   const send = useCallback(
     async (raw: string) => {
@@ -159,7 +114,7 @@ function AgentView() {
       const prev = [...turns].reverse().find((t): t is AgentTurn => t.role === "agent" && !!t.filters);
       const history = turns.flatMap((t): { role: "user" | "assistant"; content: string }[] => (t.role === "user" ? [{ role: "user", content: t.text }] : t.role === "agent" && t.text && !t.error ? [{ role: "assistant", content: t.text }] : []));
       const aid = uid();
-      setTurns((ts) => [...ts.filter((x) => x.role !== "track"), { id: uid(), role: "user", text }, { id: aid, role: "agent", text: "", step: 0, done: false, hits: [], filters: null, place }]);
+      setTurns((ts) => [...ts, { id: uid(), role: "user", text }, { id: aid, role: "agent", text: "", step: 0, done: false, hits: [], filters: null, place }]);
       setInput("");
       setBusy(true);
       setActive(null);
@@ -184,7 +139,8 @@ function AgentView() {
           const loc = serviceLocation(r.service);
           return { service: r.service, loc, km: distanceKm(me, loc), n: 0 };
         })
-        .sort((a, b) => a.km - b.km)
+        // Preferensi pengguna: jasa yang disimpan (dan penjual yang sama) diutamakan seolah ±600/300 m lebih dekat
+        .sort((a, b) => a.km - prefBoost(a.service) - (b.km - prefBoost(b.service)))
         .slice(0, MAX_HITS)
         .map((h, i) => ({ ...h, n: i + 1 }));
       // Radar memindai → pin muncul satu per satu → jalur jalan tergambar
@@ -200,7 +156,7 @@ function AgentView() {
 
       // Agen menyusun rekomendasi (streaming, berkutipan [n] = nomor pin)
       try {
-        const sources = top.map((h) => ({ ...publicSummary(h.service), n: h.n, id: h.service.id, distance_km: h.km }));
+        const sources = top.map((h) => ({ ...publicSummary(h.service), n: h.n, id: h.service.id, distance_km: h.km, preferred: prefs.includes(h.service.id) }));
         const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, history, sources, place, model }) });
         if (!res.ok || !res.body) throw new Error(String(res.status));
         const reader = res.body.getReader();
@@ -224,7 +180,7 @@ function AgentView() {
         setBusy(false);
       }
     },
-    [busy, turns, place, model, allServices, area, me],
+    [busy, turns, place, model, allServices, area, me, prefs, prefBoost],
   );
 
   // Kiriman dari beranda: ?q= (search bar), ?cat= (ikon kategori), ?open=1
@@ -241,27 +197,13 @@ function AgentView() {
     }
   }, [params, send, router]);
 
-  /** Setelah pengguna mengonfirmasi penyedia: lacak bila penyedia datang ke pengguna. */
-  const startTracking = async (h: Hit, convId: string) => {
-    const s = h.service;
-    const name = provider(s.providerId).name;
-    if (!comesToUser(s)) {
-      setTurns((ts) => [...ts, { id: uid(), role: "note", text: `**${name}** [${h.n}] tidak antar-jemput, jadi barang/kebutuhannya dibawa ke lokasi penyedia, sekitar ${kmText(h.km)} dari ${place}. Detail alamat bisa ditanyakan lewat chat.` }]);
-      return;
-    }
-    const road = await roadPath(h.loc, me);
-    const path: [number, number][] = road ?? [
-      [h.loc.lat, h.loc.lng],
-      [me.lat, me.lng],
-    ];
-    const km = pathKm(path);
-    const eta = Math.max(3, Math.round((km / 18) * 60));
-    const dur = Math.min(45000, Math.max(20000, eta * 3500));
-    const start = Date.now();
-    setNow(start);
-    setView("sheet");
-    setSheet(SNAPS[0]);
-    setTurns((ts) => [...ts, { id: uid(), role: "track", n: h.n, name, convId, verb: verbFor(s), path, km, eta, start, dur }]);
+  /** Setelah pengguna mengonfirmasi penyedia lewat agen: buat pesanan yang dipantau sistem di halaman pesanan. */
+  const confirmOrder = (h: Hit, convId: string, quoteId: string) => {
+    const q = allConvs.find((c) => c.id === convId)?.quotes.find((x) => x.id === quoteId);
+    const oid = placeOrder(h.service.id, { convId, price: q?.price ?? null, unit: q?.unit ?? null, accepted: true });
+    if (!oid) return;
+    const name = provider(h.service.providerId).name;
+    setTurns((ts) => [...ts, { id: uid(), role: "note", text: `Pesanan ke **${name}** [${h.n}] sudah dibuat. Status dan perjalanannya bisa dipantau di halaman pesanan; kalau ada pertanyaan soal pesanan ini, pakai Bantuan agen di sana.`, href: `/order/${oid}`, cta: "Pantau pesanan" }]);
   };
 
   const useGps = () => {
@@ -289,7 +231,7 @@ function AgentView() {
     </ol>
   );
 
-  const mapNeeded = !!latest || !!trackTurn;
+  const mapNeeded = !!latest;
   const sheetView = view === "sheet" && mapNeeded;
 
   // Ukuran layar peta (untuk menghitung area yang tertutup sheet)
@@ -343,10 +285,10 @@ function AgentView() {
     }
   };
 
-  const mapProps = { user: me, pins, phase: trackTurn ? ("found" as const) : phase, routes: !trackTurn && !!latest && latest.step >= 3, active, onPick: pickPin, dark: theme === "dark", track };
+  const mapProps = { user: me, pins, phase, routes: !!latest && latest.step >= 3, active, onPick: pickPin, dark: theme === "dark" };
   const statusChip = status && (
     <span className="map-status" key={status}>
-      {(phase === "scan" || tracking) && <span className="live-dot" />}
+      {phase === "scan" && <span className="live-dot" />}
       {status}
     </span>
   );
@@ -382,7 +324,7 @@ function AgentView() {
             </span>
             <div className="min-w-0 flex-1">
               <b className="block text-md">Agen Cari</b>
-              <span className="text-xs muted">{busy ? "sedang mencari…" : tracking ? "melacak perjalanan" : `di sekitar ${place}`}</span>
+              <span className="text-xs muted">{busy ? "sedang mencari…" : `di sekitar ${place}`}</span>
             </div>
             {mapNeeded && (
               <button type="button" className="icon-btn" onClick={toMap} aria-label="Tampilkan peta penuh" title="Tampilkan peta penuh">
@@ -427,9 +369,13 @@ function AgentView() {
                 <div className="ai-a">
                   <Answer text={t.text} cites={hits.map((h) => h.service)} onCite={pickPin} active={active} />
                 </div>
+                {t.href && (
+                  <Link href={t.href} className="cta cta-sm w-fit">
+                    <MapPin size={15} />
+                    <span>{t.cta ?? "Buka"}</span>
+                  </Link>
+                )}
               </AgentMsg>
-            ) : t.role === "track" ? (
-              <TrackMsg key={t.id} t={t} now={now} extra={view === "full" && t === trackTurn ? miniMap : null} />
             ) : t.role === "ask" ? (
               <AskTurn
                 key={t.id}
@@ -444,7 +390,7 @@ function AgentView() {
                   agentChoose(it.convId, quoteId, t.items.filter((x) => x.n !== n).map((x) => x.convId));
                   patchAsk(t.id, { chosen: n, pending: null });
                   const h = turns.find((x): x is AgentTurn => x.id === t.from && x.role === "agent")?.hits.find((x) => x.n === n);
-                  if (h) startTracking(h, it.convId);
+                  if (h) confirmOrder(h, it.convId, quoteId);
                 }}
               />
             ) : (
@@ -469,16 +415,11 @@ function AgentView() {
                   </div>
                 )}
                 {t.flagged && <span className="pill pill-warning w-fit">Sebagian angka disaring karena tidak ada di data</span>}
-                {view === "full" && t === latest && !trackTurn && miniMap}
+                {view === "full" && t === latest && miniMap}
                 {t === latest && t.step >= 2 && list}
 
                 {t.done && (
                   <div className="flex flex-wrap gap-2">
-                    {t.hits.length >= 2 && (
-                      <Link href={`/compare?ids=${t.hits.slice(0, 3).map((h) => h.service.id).join(",")}`} className="btn btn-sm">
-                        <Scale size={14} /> Bandingkan [1][2]{t.hits.length > 2 ? "[3]" : ""}
-                      </Link>
-                    )}
                     {t.hits.length === 0 && (
                       <Link href={`/need/new?text=${encodeURIComponent(needOf(turns, ti))}`} className="btn btn-sm btn-soft">
                         <Megaphone size={14} /> Posting kebutuhan
@@ -526,44 +467,6 @@ function AgentView() {
   );
 }
 
-/** Kabar perjalanan dari agen: berangkat → setengah jalan → hampir sampai → sampai. */
-function TrackMsg({ t, now, extra }: { t: TrackTurn; now: number; extra?: React.ReactNode }) {
-  const p = progressOf(t, now);
-  const left = Math.max(0, Math.ceil(t.eta * (1 - p)));
-  const at = (k: number) => new Date(t.start + t.dur * k).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-  const log: [number, string][] = [
-    [0, `**${t.name}** [${t.n}] berangkat ${t.verb}. Perkiraan tiba ±${t.eta} menit (${kmText(t.km)} lewat jalan).`],
-    [0.5, `Sudah setengah jalan, sekitar ${Math.max(1, Math.ceil(t.eta / 2))} menit lagi.`],
-    [0.85, "Hampir sampai. Siap-siap di depan ya."],
-    [1, `**${t.name}** sudah sampai di lokasimu.`],
-  ];
-  return (
-    <AgentMsg meta={<span className={`pill ${p >= 1 ? "pill-success" : "pill-info"}`}>{p >= 1 ? "Sudah sampai" : `±${left} mnt lagi`}</span>}>
-      {extra}
-      <div className="track-bar" role="progressbar" aria-valuenow={Math.round(p * 100)} aria-valuemin={0} aria-valuemax={100}>
-        <span style={{ width: `${p * 100}%` }} />
-      </div>
-      <ol className="track-log">
-        {log
-          .filter(([k]) => p >= k)
-          .map(([k, text]) => (
-            <li key={k} className="fade-in">
-              <time>{at(k)}</time>
-              <div className="ai-a">
-                <Answer text={text} cites={[]} onCite={() => {}} active={null} />
-              </div>
-            </li>
-          ))}
-      </ol>
-      {p >= 1 && (
-        <Link href={`/chat/${t.convId}`} className="btn btn-sm w-fit">
-          <MessageCircle size={14} /> Lanjutkan di chat
-        </Link>
-      )}
-      <p className="text-xs muted">Simulasi: perjalanan dipercepat untuk demo. Lokasi penyedia masih titik perkiraan.</p>
-    </AgentMsg>
-  );
-}
 
 function LocationRow({ place, gps, onGps }: { place: string; gps: boolean; onGps: () => void }) {
   return (
@@ -583,18 +486,19 @@ function LocationRow({ place, gps, onGps }: { place: string; gps: boolean; onGps
 }
 
 function HitRow({ h, on, onHover }: { h: Hit; on: boolean; onHover: (n: number | null) => void }) {
+  const { prefs } = useStore();
   const s = h.service;
   const p = provider(s.providerId);
   const price = priceFrom(s);
   const open = isOpenAt(s.schedule);
   return (
-    <li data-hit={h.n}>
-      <Link href={`/s/${s.id}`} className="hit" data-on={on} onMouseEnter={() => onHover(h.n)} onFocus={() => onHover(h.n)}>
+    <li data-hit={h.n} className="hit-card" data-on={on} onMouseEnter={() => onHover(h.n)}>
+      <Link href={`/s/${s.id}`} className="hit" onFocus={() => onHover(h.n)}>
         <span className="hit-n">{h.n}</span>
         <span className="min-w-0">
           <span className="hit-title">{cleanTitle(s.title)}</span>
           <span className="hit-sub">
-            <Meta items={[p.name, kmText(h.km), open === true ? "buka" : open === false ? "tutup" : null]} />
+            <Meta items={[p.name, kmText(h.km), open === true ? "buka" : open === false ? "tutup" : null, prefs.includes(s.id) ? <span key="p" className="text-[var(--success)]">preferensimu</span> : null]} />
           </span>
         </span>
         <span className="hit-price">
@@ -608,6 +512,7 @@ function HitRow({ h, on, onHover }: { h: Hit; on: boolean; onHover: (n: number |
           )}
         </span>
       </Link>
+      <ServiceActions s={s} />
     </li>
   );
 }

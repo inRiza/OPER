@@ -2,25 +2,27 @@
 
 import Link from "next/link";
 import { forwardRef } from "react";
-import { Check, Clock, MapPin, Plus, Route, Truck } from "lucide-react";
-import { areaShort, catLabel, isNeighborOnly, isOpenAt } from "@oper/be/domain";
+import { BadgeCheck, CheckCircle2, Clock, MapPin, Route, Truck } from "lucide-react";
+import { areaShort, catLabel, isOpenAt } from "@oper/be/domain";
 import { priceFrom, priceUnit, provider, type Service } from "@oper/be/seed";
 import { useStore } from "@/lib/store";
-import { Avatar, Meta, Price, TrustBadges, Unknown, cleanTitle } from "./ui";
+import { ServiceActions } from "./ServiceActions";
+import { Avatar, Meta, Price, Unknown, cleanTitle, useMounted } from "./ui";
 
 type Props = { s: Service; cite?: number; highlight?: boolean; compact?: boolean };
 
 export const ServiceCard = forwardRef<HTMLDivElement, Props>(function ServiceCard({ s, cite, highlight, compact }, ref) {
-  const { area, compare, toggleCompare, toast } = useStore();
+  const { prefs } = useStore();
+  const mounted = useMounted();
   const p = provider(s.providerId);
-  const open = isOpenAt(s.schedule);
-  const inCompare = compare.includes(s.id);
-  const neighbor = isNeighborOnly(s.areas, area);
+  const open = mounted ? isOpenAt(s.schedule) : undefined;
+  const saved = prefs.includes(s.id);
 
   return (
     <div ref={ref} className="relative h-full" data-svc={s.id}>
       {cite != null && <span className="cite-num">{cite}</span>}
-      <Link href={`/s/${s.id}`} className="svc" data-hl={highlight ? "true" : undefined}>
+      <div className="svc" data-hl={highlight ? "true" : undefined}>
+      <Link href={`/s/${s.id}`} className="svc-body">
         <div className="svc-head">
           <Avatar name={p.name} size={40} />
           <div className="min-w-0">
@@ -69,7 +71,6 @@ export const ServiceCard = forwardRef<HTMLDivElement, Props>(function ServiceCar
               {s.areas.length > 2 ? ` +${s.areas.length - 2}` : ""}
             </span>
           )}
-          {neighbor && <span className="pill pill-info">area sebelah</span>}
           {s.pickup === true && (
             <span className="pill pill-brand">
               <Truck size={11} />
@@ -78,25 +79,29 @@ export const ServiceCard = forwardRef<HTMLDivElement, Props>(function ServiceCar
           )}
         </div>
         {!compact && (
-          <div className="svc-foot">
-            <TrustBadges p={p} compact />
-            <span className="w-[1px]" />
+          <div className="svc-trust">
+            <Meta
+              items={[
+                p.verified ? (
+                  <span key="v" className="inline-flex items-center gap-1">
+                    <BadgeCheck size={13} className="text-[var(--success)]" /> Terverifikasi
+                  </span>
+                ) : null,
+                p.completed > 0 ? (
+                  <span key="c" className="inline-flex items-center gap-1">
+                    <CheckCircle2 size={13} /> {p.completed} pekerjaan selesai
+                  </span>
+                ) : (
+                  "Baru bergabung"
+                ),
+                saved ? <span key="s" className="text-[var(--success)]">Preferensimu</span> : null,
+              ]}
+            />
           </div>
         )}
       </Link>
-      {!compact && (
-        <button
-          className={`btn btn-sm absolute right-4 bottom-4 ${inCompare ? "btn-soft" : ""}`}
-          onClick={() => {
-            if (!inCompare && compare.length >= 4) return toast("Maksimal 4 jasa untuk dibandingkan");
-            toggleCompare(s.id);
-          }}
-          aria-pressed={inCompare}
-        >
-          {inCompare ? <Check size={14} /> : <Plus size={14} />}
-          {inCompare ? "Dibandingkan" : "Bandingkan"}
-        </button>
-      )}
+      {!compact && <ServiceActions s={s} />}
+      </div>
     </div>
   );
 });

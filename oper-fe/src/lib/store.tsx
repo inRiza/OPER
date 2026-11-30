@@ -6,6 +6,7 @@ import { PROVIDERS, SERVICES, provider, seedNeeds, type Need, type Service } fro
 import type { NeedCard } from "@oper/agent/parse";
 import { DEFAULT_MODEL, type ModelId } from "@oper/agent/models";
 import { simAnswer } from "./sim";
+import { ACCEPT_AFTER, DEPART_AFTER, DUR, comesToUser, type Order } from "./orders";
 
 export type Role = "requester" | "provider";
 export type QuoteStatus = "sent" | "accepted" | "declined" | "superseded";
@@ -38,7 +39,9 @@ type State = {
   myServices: Service[];
   needs: Need[];
   convs: Conversation[];
-  compare: string[];
+  /** Jasa yang disimpan sebagai preferensi; dipakai Agen Cari saat mencari. */
+  prefs: string[];
+  orders: Order[];
   offeredNeeds: string[];
 };
 
@@ -51,7 +54,7 @@ const KEY = "oper:v1";
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function initial(): State {
-  return { area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], compare: [], offeredNeeds: [] };
+  return { area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [] };
 }
 
 type Ctx = ReturnType<typeof useOperState>;
@@ -362,13 +365,55 @@ function useOperState() {
 
   const set = useCallback(<K extends keyof State>(k: K, v: State[K]) => setS((cur) => ({ ...cur, [k]: v })), []);
 
-  const toggleCompare = useCallback((id: string) => {
-    setS((cur) => {
-      if (cur.compare.includes(id)) return { ...cur, compare: cur.compare.filter((x) => x !== id) };
-      if (cur.compare.length >= 4) return cur;
-      return { ...cur, compare: [...cur.compare, id] };
-    });
-  }, []);
+  const togglePref = useCallback(
+    (id: string) => {
+      const on = !s.prefs.includes(id);
+      setS((cur) => ({ ...cur, prefs: on ? [id, ...cur.prefs.filter((x) => x !== id)] : cur.prefs.filter((x) => x !== id) }));
+      toast(on ? "Disimpan sebagai preferensi. Agen Cari akan mengutamakannya." : "Dihapus dari preferensi");
+    },
+    [s.prefs, toast],
+  );
+
+  /** Buat pesanan. `accepted` = sudah disepakati (mis. dari penawaran lewat Agen Cari), tanpa menunggu. */
+  const placeOrder = useCallback(
+    (serviceId: string, opts: { convId?: string; price?: number | null; unit?: string | null; accepted?: boolean } = {}) => {
+      const svc = allServices.find((x) => x.id === serviceId);
+      if (!svc) return null;
+      const p = provider(svc.providerId);
+      const now = Date.now();
+      const existing = opts.convId ? s.convs.find((c) => c.id === opts.convId) : s.convs.find((c) => c.serviceId === serviceId && !c.needId && c.myRole === "requester");
+      const convId = existing?.id ?? uid();
+      const comes = comesToUser(svc);
+      const acceptAt = opts.accepted ? now : now + ACCEPT_AFTER;
+      const pkg = [...svc.packages].filter((x) => x.priceMin != null).sort((a, b) => a.priceMin! - b.priceMin!)[0];
+      const order: Order = { id: uid(), serviceId, convId, createdAt: now, acceptAt, comes, startAt: comes ? acceptAt + DEPART_AFTER : null, dur: DUR, price: opts.price ?? pkg?.priceMin ?? null, unit: opts.unit ?? pkg?.unit ?? null, doneAt: null };
+      const sys: Msg = { id: uid(), from: "system", kind: "system", text: opts.accepted ? "Pesanan dibuat dari penawaran yang kamu setujui." : "Pesanan dibuat lewat Pesan sekarang. Menunggu konfirmasi penjual.", at: now };
+      setS((cur) => {
+        const has = cur.convs.some((c) => c.id === convId);
+        const convs = has
+          ? cur.convs.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, sys], lastAt: now } : c))
+          : [{ id: convId, serviceId, needId: null, myRole: "requester" as const, otherName: p.name, otherProviderId: p.id, messages: [sys], quotes: [], job: null, feedback: null, unread: 0, lastAt: now }, ...cur.convs];
+        return { ...cur, convs, orders: [order, ...cur.orders] };
+      });
+      if (!opts.accepted) {
+        later(ACCEPT_AFTER, () => {
+          patchConv(convId, (c) => ({ ...c, job: c.job ?? { status: "agreed", agreedAt: Date.now() }, messages: [...c.messages, { id: uid(), from: "system", kind: "system", text: "Penjual menerima pesanan. Pekerjaan tercatat: Disepakati.", at: Date.now() }] }));
+          pushMsg(convId, { from: "them", kind: "text", text: comes ? "Pesanan diterima ya kak. Saya siap-siap berangkat ke lokasi kakak." : "Pesanan diterima ya kak. Silakan datang ke tempat saya, alamat lengkap saya kirim di sini." });
+        });
+      }
+      return order.id;
+    },
+    [allServices, s.convs, later, patchConv, pushMsg],
+  );
+
+  const finishOrder = useCallback(
+    (id: string) => {
+      const o = s.orders.find((x) => x.id === id);
+      setS((cur) => ({ ...cur, orders: cur.orders.map((x) => (x.id === id ? { ...x, doneAt: Date.now() } : x)) }));
+      if (o) moveJob(o.convId, "done");
+    },
+    [s.orders, moveJob],
+  );
 
   const reset = useCallback(() => {
     timers.current.forEach(clearTimeout);
@@ -381,7 +426,7 @@ function useOperState() {
 
   return {
     ...s, ready, persona, allServices, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
-    set, toast, toggleCompare, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, postNeed, offerHelp, publishService, setView, reset,
+    set, toast, togglePref, placeOrder, finishOrder, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, postNeed, offerHelp, publishService, setView, reset,
     providers: PROVIDERS,
   };
 }

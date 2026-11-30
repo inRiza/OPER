@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowUp, MessageCircle, MessageSquareText, Scale, X } from "lucide-react";
+import { ArrowUp, MessageCircle, MessageSquareText, X } from "lucide-react";
 import { publicSummary } from "@oper/be/search";
 import type { Service } from "@oper/be/seed";
 import { priceFrom, provider } from "@oper/be/seed";
@@ -54,7 +54,7 @@ export function Answer({ text, cites, onCite, active }: { text: string; cites: S
   return <>{out}</>;
 }
 
-export function AssistantPanel({ sources, context, onCite, onClose, seed }: { sources: Service[]; context: string; onCite: (n: number | null) => void; onClose?: () => void; seed?: string }) {
+export function AssistantPanel({ sources, context, onCite, onClose, seed, ideas: ideasIn, title = "Tanya AI" }: { sources: Service[]; context: string; onCite: (n: number | null) => void; onClose?: () => void; seed?: string; ideas?: string[]; title?: string }) {
   const { model } = useStore();
   const reduce = useReducedMotion();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -116,8 +116,7 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed }: { so
     onCite(n);
   };
 
-  const ideas = ["Mana yang paling cocok kalau butuh besok pagi?", "Yang paling murah dan bisa antar-jemput?", "Siapa yang rekam jejaknya paling bagus?"];
-  const compareIds = cites.slice(0, 3).map((s) => s.id).join(",");
+  const ideas = ideasIn ?? ["Mana yang paling cocok kalau butuh besok pagi?", "Yang paling murah dan bisa antar-jemput?", "Siapa yang rekam jejaknya paling bagus?"];
 
   return (
     <section className="ai-panel h-full" aria-label="Tanya AI">
@@ -126,7 +125,7 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed }: { so
           <MessageSquareText size={16} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="font-semibold text-md">Tanya AI</div>
+          <div className="font-semibold text-md">{title}</div>
           <div className="text-xs muted truncate">
             <Meta items={[`${cites.length} jasa dari ${context}`, modelLabel(model)]} />
           </div>
@@ -171,12 +170,7 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed }: { so
                       </div>
                       {!t.error && (
                         <div className="flex gap-2 flex-wrap">
-                          {cites.length >= 2 && (
-                            <Link href={`/compare?ids=${compareIds}`} className="btn btn-sm">
-                              <Scale size={14} /> Bandingkan [1][2][3]
-                            </Link>
-                          )}
-                          {cites[0] && (
+                          {cites[0] && cites.length > 1 && (
                             <Link href={`/s/${cites[0].id}`} className="btn btn-sm">
                               <MessageCircle size={14} /> Lihat [1]
                             </Link>

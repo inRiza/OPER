@@ -5,7 +5,7 @@ import { Logo } from "./Logo";
 
 export const INTRO_SCRIPT = `try{if(sessionStorage.getItem("oper:welcomed"))document.documentElement.dataset.welcomed="1";var t=JSON.parse(localStorage.getItem("oper:v1")||"{}").theme;if(t)document.documentElement.dataset.theme=t}catch(e){}`;
 
-const BENEFITS = ["Tarif, jadwal, dan area dalam format yang seragam", "Bandingkan beberapa penyedia berdampingan", "Atau posting kebutuhan, biar penyedia yang datang"];
+const BENEFITS = ["Tarif, jadwal, dan area dalam format yang seragam", "Pesan langsung, lalu pantau penjual menuju lokasimu", "Atau posting kebutuhan, biar penyedia yang datang"];
 
 export function Intro() {
   function start() {
