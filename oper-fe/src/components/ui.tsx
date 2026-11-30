@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, BadgeCheck, CheckCircle2, Clock3, X } from "lucide-react";
@@ -56,6 +56,10 @@ export function Meta({ items, className = "" }: { items: React.ReactNode[]; clas
     </span>
   );
 }
+
+/** true setelah halaman tampil di browser. Dipakai untuk hal yang bergantung jam (buka/tutup) agar tidak beda dengan hasil prerender. */
+const noop = () => () => {};
+export const useMounted = () => useSyncExternalStore(noop, () => true, () => false);
 
 /** Tombol kembali yang sama di semua halaman: ikon + teks "Kembali". */
 export function BackLink({ href }: { href?: string }) {
