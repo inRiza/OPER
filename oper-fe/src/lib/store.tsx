@@ -5,6 +5,7 @@ import { withNeighbors, type AreaCode } from "@oper/be/domain";
 import { PROVIDERS, SERVICES, provider, seedNeeds, type Need, type Service } from "@oper/be/seed";
 import type { NeedCard } from "@oper/agent/parse";
 import { DEFAULT_MODEL, type ModelId } from "@oper/agent/models";
+import { simAnswer } from "./sim";
 
 export type Role = "requester" | "provider";
 export type QuoteStatus = "sent" | "accepted" | "declined" | "superseded";
@@ -33,6 +34,7 @@ type State = {
   role: Role;
   model: ModelId;
   theme: "light" | "dark";
+  navCollapsed: boolean;
   myServices: Service[];
   needs: Need[];
   convs: Conversation[];
@@ -49,7 +51,7 @@ const KEY = "oper:v1";
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function initial(): State {
-  return { area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", myServices: [], needs: seedNeeds(Date.now()), convs: [], compare: [], offeredNeeds: [] };
+  return { area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], compare: [], offeredNeeds: [] };
 }
 
 type Ctx = ReturnType<typeof useOperState>;
@@ -235,6 +237,67 @@ function useOperState() {
     [sendQuote, s.convs, later, decideQuote, pushMsg],
   );
 
+  /** Agen Cari mengirim pertanyaan yang sama ke beberapa penyedia (atas persetujuan pengguna). */
+  const agentAsk = useCallback(
+    (serviceIds: string[], text: string) => {
+      const now = Date.now();
+      const plan = serviceIds.map((sid) => {
+        const existing = s.convs.find((c) => c.serviceId === sid && !c.needId && c.myRole === "requester");
+        return { serviceId: sid, convId: existing?.id ?? uid(), isNew: !existing };
+      });
+      setS((cur) => {
+        let convs = [...cur.convs];
+        for (const { serviceId, convId, isNew } of plan) {
+          const svc = allServices.find((x) => x.id === serviceId);
+          if (!svc) continue;
+          const p = provider(svc.providerId);
+          const msgs: Msg[] = [
+            { id: uid(), from: "system", kind: "system", text: "Ditanyakan oleh Agen Cari atas permintaanmu.", at: now },
+            { id: uid(), from: "me", kind: "text", text, at: now },
+          ];
+          if (isNew) {
+            convs = [{ id: convId, serviceId, needId: null, myRole: "requester", otherName: p.name, otherProviderId: p.id, messages: msgs, quotes: [], job: null, feedback: null, unread: 0, lastAt: now }, ...convs];
+          } else {
+            convs = convs.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, ...msgs], lastAt: now } : c));
+          }
+        }
+        return { ...cur, convs };
+      });
+      plan.forEach(({ serviceId, convId }, i) => {
+        const svc = allServices.find((x) => x.id === serviceId);
+        if (!svc) return;
+        const a = simAnswer(svc, i, text);
+        later(a.delay, () => pushMsg(convId, { from: "them", kind: "text", text: a.text }));
+        later(a.delay + 900, () => sendQuote(convId, "them", a.quote));
+      });
+      return { at: now, items: plan.map(({ serviceId, convId }) => ({ serviceId, convId })) };
+    },
+    [s.convs, allServices, later, pushMsg, sendQuote],
+  );
+
+  /** Pengguna mengonfirmasi satu penyedia hasil diskusi; penyedia lain diberi tahu dengan sopan. */
+  const agentChoose = useCallback(
+    (convId: string, quoteId: string, others: string[]) => {
+      decideQuote(convId, quoteId, true);
+      simReply(convId, "Siap kak, terima kasih. Sampai ketemu sesuai jadwal ya.", 1200);
+      const now = Date.now();
+      setS((cur) => ({
+        ...cur,
+        convs: cur.convs.map((c) =>
+          others.includes(c.id)
+            ? {
+                ...c,
+                quotes: c.quotes.map((q) => (q.status === "sent" ? { ...q, status: "declined" as const } : q)),
+                messages: [...c.messages, { id: uid(), from: "me", kind: "text", text: "Terima kasih kak sudah membalas. Kali ini saya pilih penyedia lain dulu ya.", at: now }, { id: uid(), from: "system", kind: "system", text: "Kamu memilih penyedia lain lewat Agen Cari.", at: now }],
+                lastAt: now,
+              }
+            : c,
+        ),
+      }));
+    },
+    [decideQuote, simReply],
+  );
+
   const giveFeedback = useCallback((convId: string, fulfilled: boolean, recommend: boolean) => patchConv(convId, (c) => ({ ...c, feedback: { fulfilled, recommend } })), [patchConv]);
 
   const postNeed = useCallback(
@@ -318,7 +381,7 @@ function useOperState() {
 
   return {
     ...s, ready, persona, allServices, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
-    set, toast, toggleCompare, openServiceChat, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, postNeed, offerHelp, publishService, setView, reset,
+    set, toast, toggleCompare, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, postNeed, offerHelp, publishService, setView, reset,
     providers: PROVIDERS,
   };
 }

@@ -103,7 +103,7 @@ export const SERVICES: Service[] = [
     pickup: true, terms: "DP 50%", faq: [], createdDaysAgo: 30,
   },
   {
-    id: "s-dimas-jastip", providerId: "p-dimas", category: "jastip", title: "Jastip makanan Jatinangor → Ganesha",
+    id: "s-dimas-jastip", providerId: "p-dimas", category: "jastip", title: "Jastip makanan Jatinangor – Ganesha",
     description: "Jastip makanan & titipan barang dari Jatinangor ke Ganesha, 3x seminggu. Slot terbatas.",
     areas: ["jatinangor", "ganesha", "dago"], routeFrom: "jatinangor", routeTo: "ganesha", schedule: week([1, 3, 5], "15:00", "19:00"),
     packages: [{ name: "Fee per titipan", priceMin: 5000, unit: "item" }, { name: "Barang besar", priceMin: 15000, unit: "item" }],
@@ -124,7 +124,7 @@ export const SERVICES: Service[] = [
     pickup: false, terms: "Kumpul di Dago", faq: [], createdDaysAgo: 15,
   },
   {
-    id: "s-rani-tebeng", providerId: "p-rani", category: "tebengan", title: "Nebeng motor Sekeloa → Ganesha pagi",
+    id: "s-rani-tebeng", providerId: "p-rani", category: "tebengan", title: "Nebeng motor Sekeloa – Ganesha pagi",
     description: "Tiap pagi berangkat 07.15. Bawa helm sendiri ya.",
     areas: ["sekeloa", "ganesha"], routeFrom: "sekeloa", routeTo: "ganesha", schedule: week(WD, "07:00", "07:30"),
     packages: [{ name: "Sekali jalan", priceMin: null, unit: "trip", note: "seikhlasnya" }],

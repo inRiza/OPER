@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, CalendarDays, HelpCircle, MapPin, MessageCircle, Route, Share2, ShieldCheck, Sparkles, Truck } from "lucide-react";
+import { CalendarDays, Clock, HelpCircle, MapPin, MessageCircle, MessageSquareText, Route, Share2, ShieldCheck, Truck } from "lucide-react";
 import { areaLabel, areaShort, catLabel, isOpenAt, rupiah, scheduleText } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { AssistantPanel } from "@/components/AssistantPanel";
 import { CatIcon } from "@/components/icons";
 import { ServiceCard } from "@/components/ServiceCard";
-import { Avatar, Empty, SectionHead, Sheet, TrustBadges, Unknown } from "@/components/ui";
+import { Avatar, BackLink, Empty, SectionHead, Sheet, TrustBadges, Unknown, cleanTitle } from "@/components/ui";
 import { useStore } from "@/lib/store";
 
 export default function ServicePage() {
@@ -20,7 +20,8 @@ export default function ServicePage() {
   const s = allServices.find((x) => x.id === id);
   if (!s)
     return (
-      <div className="page pt-6">
+      <div className="page page-narrow">
+        <BackLink />
         <Empty icon={<HelpCircle size={26} />} title="Jasa tidak ditemukan">
           <Link href="/" className="btn mt-3">
             Ke beranda
@@ -45,32 +46,30 @@ export default function ServicePage() {
   };
 
   return (
-    <div className="page pt-3">
-      <button className="link mb-3" onClick={() => router.back()}>
-        <ArrowLeft size={15} /> Kembali
-      </button>
+    <div className="page page-narrow">
+      <BackLink />
 
       <div className="job-hero">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="pill pill-brand">
             <CatIcon code={s.category} size={12} />
             {catLabel(s.category)}
           </span>
           {open === true && (
             <span className="pill pill-success">
-              <span className="pulse" />
+              <Clock size={11} />
               Buka sekarang
             </span>
           )}
           {open === false && <span className="pill">Tutup sekarang</span>}
         </div>
-        <h1 className="h1 mt-3">{s.title}</h1>
-        <p className="mt-2 text-[14.5px] leading-relaxed text-[var(--ink-soft)]">{s.description}</p>
-        <div className="flex flex-wrap gap-1.5 mt-3">
+        <h1 className="h1 mt-3">{cleanTitle(s.title)}</h1>
+        <p className="mt-2 text-md text-[var(--ink-soft)]">{s.description}</p>
+        <div className="flex flex-wrap gap-2 mt-4">
           {s.routeFrom && s.routeTo && (
             <span className="pill">
               <Route size={11} />
-              {areaShort(s.routeFrom)} → {areaShort(s.routeTo)}
+              {areaShort(s.routeFrom)} – {areaShort(s.routeTo)}
             </span>
           )}
           <span className="pill">
@@ -86,11 +85,11 @@ export default function ServicePage() {
         </div>
       </div>
 
-      <div className="card pad mt-3 flex items-center gap-3">
-        <Avatar name={p.name} size={50} />
+      <div className="card pad mt-3 flex items-start gap-3">
+        <Avatar name={p.name} size={48} />
         <div className="min-w-0 flex-1">
-          <b className="text-[15.5px]">{p.name}</b>
-          <div className="text-[12px] muted mb-1.5">Bergabung {p.joined}</div>
+          <b className="text-md block">{p.name}</b>
+          <div className="text-sm muted mb-2">Bergabung {p.joined}</div>
           <TrustBadges p={p} />
         </div>
       </div>
@@ -99,16 +98,16 @@ export default function ServicePage() {
         <SectionHead title="Paket & tarif" sub="Ditulis oleh penyedia" />
         <div className="card overflow-hidden">
           {s.packages.map((pk, i) => (
-            <div key={pk.name} className={`flex items-center justify-between gap-3 px-4 py-3.5 ${i ? "border-t border-[var(--line-2)]" : ""}`}>
+            <div key={pk.name} className={`flex items-center justify-between gap-3 px-4 py-3 ${i ? "border-t border-[var(--line-2)]" : ""}`}>
               <div>
-                <b className="text-[14.5px]">{pk.name}</b>
-                {pk.note && <div className="text-[12px] muted">{pk.note}</div>}
+                <b className="text-base block">{pk.name}</b>
+                {pk.note && <div className="text-sm muted">{pk.note}</div>}
               </div>
               {pk.priceMin != null ? (
-                <span className="tabular font-extrabold text-[16px]">
+                <span className="tabular font-semibold text-md">
                   {rupiah(pk.priceMin)}
                   {pk.priceMax ? `–${rupiah(pk.priceMax).replace("Rp", "")}` : ""}
-                  {pk.unit && <small className="muted font-semibold text-[12px]">/{pk.unit}</small>}
+                  {pk.unit && <small className="muted font-normal text-sm">/{pk.unit}</small>}
                 </span>
               ) : (
                 <Unknown />
@@ -116,26 +115,26 @@ export default function ServicePage() {
             </div>
           ))}
         </div>
-        <div className="grid gap-2 mt-3">
-          <div className="panel px-4 py-3 flex gap-3 text-[13.5px]">
-            <CalendarDays size={17} className="text-[var(--brand)] flex-none mt-0.5" />
+        <div className="card mt-3 overflow-hidden">
+          <div className="info-row">
+            <CalendarDays size={16} />
             <div>
-              <b>Jadwal</b>
+              <b className="block">Jadwal</b>
               <div className="muted">{s.schedule ? scheduleText(s.schedule) : <Unknown />}</div>
             </div>
           </div>
-          <div className="panel px-4 py-3 flex gap-3 text-[13.5px]">
-            <ShieldCheck size={17} className="text-[var(--brand)] flex-none mt-0.5" />
+          <div className="info-row">
+            <ShieldCheck size={16} />
             <div>
-              <b>Syarat</b>
+              <b className="block">Syarat</b>
               <div className="muted">{s.terms ?? <Unknown />}</div>
             </div>
           </div>
-          <div className="panel px-4 py-3 flex gap-3 text-[13.5px]">
-            <MapPin size={17} className="text-[var(--brand)] flex-none mt-0.5" />
+          <div className="info-row">
+            <MapPin size={16} />
             <div>
-              <b>Area layanan</b>
-              <div className="muted">{s.areas.map(areaLabel).join(" · ")}</div>
+              <b className="block">Area layanan</b>
+              <div className="muted">{s.areas.map(areaLabel).join(", ")}</div>
             </div>
           </div>
         </div>
@@ -144,11 +143,11 @@ export default function ServicePage() {
       {s.faq.length > 0 && (
         <section className="section">
           <SectionHead title="Tanya jawab" />
-          <div className="grid gap-2">
+          <div className="card overflow-hidden">
             {s.faq.map((f) => (
-              <details key={f.q} className="panel px-4 py-3 text-[14px]">
-                <summary className="font-bold cursor-pointer">{f.q}</summary>
-                <p className="muted mt-1.5">{f.a}</p>
+              <details key={f.q} className="info-row !block">
+                <summary className="font-semibold cursor-pointer">{f.q}</summary>
+                <p className="muted mt-2">{f.a}</p>
               </details>
             ))}
           </div>
@@ -166,12 +165,12 @@ export default function ServicePage() {
         </section>
       )}
 
-      <div className="sticky bottom-[calc(80px+env(safe-area-inset-bottom))] lg:bottom-4 z-10 mt-6 flex gap-2">
-        <button className="icon-btn !w-[54px] !h-[54px] !rounded-2xl" onClick={share} aria-label="Bagikan">
-          <Share2 size={19} />
+      <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] lg:bottom-4 z-10 mt-8 flex gap-2 bg-[var(--paper)] py-2">
+        <button className="icon-btn icon-btn-lg" onClick={share} aria-label="Bagikan">
+          <Share2 size={18} />
         </button>
-        <button className="ai-btn !min-h-[54px] !rounded-2xl !px-4" onClick={() => setAi(true)} aria-label="Tanya AI tentang jasa ini">
-          <Sparkles size={17} />
+        <button className="icon-btn icon-btn-lg" onClick={() => setAi(true)} aria-label="Tanya AI tentang jasa ini" title="Tanya AI">
+          <MessageSquareText size={18} />
         </button>
         <button
           className="cta flex-1"
@@ -181,8 +180,7 @@ export default function ServicePage() {
             router.push(`/chat/${cid}`);
           }}
         >
-          <span className="cta-shine" aria-hidden="true" />
-          <MessageCircle size={19} />
+          <MessageCircle size={18} />
           <span>{mine ? "Ini jasamu" : role === "provider" ? "Ganti ke peran peminta untuk chat" : `Chat ${p.name}`}</span>
         </button>
       </div>

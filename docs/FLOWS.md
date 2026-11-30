@@ -3,7 +3,7 @@
 Diagram Mermaid (ter-render di GitHub/VS Code). Nama layar mengacu ke route di [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Inti produk punya dua pintu masuk yang bertemu di chat:
-- **Peminta mencari:** temukan → (opsional) tanya AI → bandingkan → chat → sepakat → selesai.
+- **Peminta mencari lewat Agen Cari:** tulis kebutuhan → agen memindai sekitar & menandai yang terdekat di peta → (opsional) agen menanyakan ke beberapa penyedia → agen merangkum jawaban & **menunggu konfirmasi** → sepakat → selesai.
 - **Peminta memposting (Papan Butuh, konsep inti ZonaUang):** posting kebutuhan + waktu + fee → penyedia menelusuri papan → "Tawarkan bantuan" → chat & negosiasi → sepakat → selesai.
 
 ## 0. Peta layar
@@ -12,16 +12,17 @@ Inti produk punya dua pintu masuk yang bertemu di chat:
 flowchart LR
   subgraph Nav["Bottom nav (mobile) / sidebar (desktop)"]
     Home["/ Beranda: jasa di area saya"]
-    Search["/search: Cari"]
+    Search["/search: Agen Cari (chat + peta)"]
     Feed["/feed: Sekitar (papan Butuh + linimasa penyedia P1)"]
     Chat["/chat: Percakapan"]
     Me["/me: Saya"]
   end
-  Home --> Search
-  Search --> AI["Panel Tanya AI (samping / bottom sheet)"]
+  Home -- "search bar / kategori" --> Search
+  Search -- "Tanyakan ke penyedia" --> Conv
   Search --> Compare["/compare?ids=…"]
-  Compare --> AI
-  Search --> Service["/s/[id]: Profil jasa"]
+  Compare --> AI["Panel Tanya AI (bottom sheet)"]
+  Service --> AI
+  Search -- "pin / kartu [n]" --> Service["/s/[id]: Profil jasa"]
   AI -- "klik kutipan [n]" --> Service
   Service --> Conv["/chat/[id]: Percakapan"]
   Search -- "hasil kosong" --> Need["/need/new: Posting Butuh"]
@@ -38,35 +39,106 @@ flowchart LR
   Chat --> Conv
 ```
 
-## 1. Peminta: cari → Tanya AI (opsional) → bandingkan → chat
+## 1. Peminta: Agen Cari → peta terdekat → rekomendasi
+
+Search bar di Beranda tidak lagi menampilkan daftar hasil. Isinya dikirim ke **Agen Cari** (`/search`), yaitu chat dengan agen yang mencari, mengurutkan dari yang terdekat, dan menunjukkannya di peta. Placeholder search bar berganti otomatis tiap 2 detik dengan contoh kebutuhan ("laundry antar jemput di bawah 8rb/kg", "angkut lemari sabtu pagi", …).
 
 ```mermaid
 flowchart TD
-  A[Buka Beranda: jasa di area saya] --> B[Ketik: 'laundry antar jemput sekeloa di bawah 8rb/kg']
-  B --> C[/api/search: parse kueri → filter/]
-  C --> D{Parse AI ok ≤ 3 dtk?}
-  D -- ya --> E[Chip: Laundry · Sekeloa+sekitar · ≤ 8.000/kg · antar-jemput]
-  D -- tidak --> F[Fallback regex + kamus → chip]
-  E --> G[Daftar hasil langsung tampil]
-  F --> G
-  G --> H{Perlu bantuan?}
-  H -- "tidak" --> K
-  H -- "tekan 'Tanya AI' / terima saran" --> I[Panel AI: jawaban streaming + kutipan 1 2 3]
-  I --> J[Klik kutipan → kartu tersorot / buka profil]
-  I --> K
-  G -- "hasil kosong" --> N[CTA 'Posting kebutuhanmu' → alur 5]
-  K[+ Bandingkan 2–4 kartu] --> L[/compare: tabel + ringkasan AI/]
-  L --> M[Pilih satu → Profil jasa → Chat]
-  J --> M
-  M --> O[Alur 3: chat & kesepakatan]
+  A[Beranda: Butuh bantuan di sekitar &quot;Sekeloa&quot;?] --> B[Ketik di search bar: 'laundry antar jemput 3 kg']
+  A2[Ketuk ikon kategori] --> C
+  B --> C[/search: Agen Cari, pesan pertama terkirim otomatis/]
+  C --> S0[Langkah 1 · Memahami kebutuhan<br/>/api/search: parse AI ≤ 3 dtk, gagal → parser aturan]
+  S0 --> S1[Langkah 2 · Memindai sekitar Sekeloa<br/>peta muncul, animasi radar di lokasi pengguna]
+  S1 --> S2[Langkah 3 · Menemukan N bantuan terdekat<br/>pin bernomor jatuh satu per satu, peta menyesuaikan]
+  S2 --> S3[Langkah 4 · Menghubungkan jalur<br/>rute jalan ke 3 pin terdekat tergambar bergantian]
+  S3 --> S4[Langkah 5 · Menyusun rekomendasi<br/>/api/agent: jawaban streaming, kutipan n = nomor pin]
+  S4 --> D{Langkah berikutnya}
+  D -- "Tanyakan ke penyedia" --> Q[Alur 1A]
+  D -- "Bandingkan 1 2 3" --> L[/compare: tabel + ringkasan/]
+  D -- "ketuk pin / kartu n" --> P[Profil jasa → Chat → alur 3]
+  D -- "pesan lanjutan: 'yang buka sekarang aja'" --> S0
+  S2 -- "0 hasil" --> N[CTA 'Posting kebutuhan' → alur 5]
 ```
 
 **Aturan tampilan**
-- Hasil **tidak pernah menunggu** AI. AI adalah lapisan tambahan.
-- Saran "Mau dibantu bandingkan?" hanya muncul bila kueri berbentuk pertanyaan atau hasil > 5 dengan tarif beragam. Saran tidak memanggil AI sampai diklik.
-- Chip filter bisa dihapus; menghapus chip memicu pencarian ulang tanpa AI.
+- Tata letak seperti aplikasi ojek online: **peta memenuhi layar**, chat agen berada di **bottom sheet** di atasnya. Pegangan sheet bisa ditarik naik-turun (titik tempel 28% / 50% / 86% tinggi layar; peta selalu terlihat minimal 14%). Ketuk pegangan = ganti tinggi; panah atas/bawah di keyboard juga bisa.
+- Peta selalu menyesuaikan diri ke area yang **tidak tertutup sheet**: pin, lokasi pengguna, dan jalur digeser ke bagian atas yang terlihat setiap kali sheet berhenti ditarik.
+- Sebelum mencari, peta menampilkan lokasi pengguna saja. Saat mencari, sheet turun otomatis supaya radar & pin terlihat, lalu naik lagi saat agen menulis jawaban.
+- Nomor pin = nomor kutipan `[n]` di jawaban = nomor kartu hasil. Menyorot salah satunya menyorot yang lain, termasuk jalurnya.
+- Pesan lanjutan tanpa kategori/area baru **menyaring** pencarian sebelumnya (mis. menambah "buka sekarang" atau batas tarif), bukan mulai dari nol.
+- Jeda animasi (± 4–5 dtk total) sengaja dibuat supaya proses terbaca; pencariannya sendiri instan. Durasi diatur di konstanta `T` di `search/page.tsx`.
+
+**Lokasi & jarak (prototipe)**
+- Lokasi pengguna: GPS bila diizinkan ("Pakai GPS"), selain itu titik tengah area yang dipilih.
+- Lokasi penyedia: **titik perkiraan** di sekitar area utamanya (`serviceLocation` di `oper-be/domain.ts`), karena alamat penyedia belum dikumpulkan. Ditandai 🧪 di Status fitur.
+- Jarak = garis lurus, selalu ditulis "sekitar …". Jalur di peta memakai rute jalan dari server demo OSRM; gagal/timeout 5 dtk → garis lurus putus-putus.
+
+**Prompt Agen Cari** (`FINDER_SYSTEM` di `oper-agent/src/finder.ts`)
+1. Hanya memakai data di `<hasil>` yang sudah diurutkan dari yang terdekat; setiap klaim wajib `[n]` sesuai nomor pin.
+2. Tidak mengarang tarif, jadwal, alamat, jarak, atau slot. Field kosong → "tidak disebut, bisa ditanyakan lewat chat".
+3. Struktur: 1 kalimat pemahaman kebutuhan → 2–3 rekomendasi (jarak, tarif mulai, buka/tidak, antar-jemput) → tawaran "Mau aku tanyakan dulu ke penyedia [1][2][3]?".
+4. Agen **tidak mengirim pesan sendiri**; pengiriman selalu lewat tombol yang ditekan pengguna (alur 1A).
+5. Kebutuhan terlalu umum → satu pertanyaan klarifikasi. Permintaan terlarang (joki, obat keras, jual akun) → ditolak.
+6. AI mati / gagal → `finderRuleAnswer` dengan struktur yang sama (label `ATURAN`).
+
+## 1A. Agen menanyakan ke penyedia → rangkum → menunggu konfirmasi
+
+```mermaid
+sequenceDiagram
+  actor R as Peminta
+  participant A as Agen Cari (/search)
+  participant App as Oper (chat)
+  actor P1 as Penyedia [1]
+  actor P2 as Penyedia [2]
+  actor P3 as Penyedia [3]
+
+  A-->>R: Kartu "Mau aku tanyakan dulu ke penyedia?"<br/>pertanyaan usulan (bisa diedit) + centang maks 3 penyedia
+  R->>A: Edit pertanyaan → "Tanyakan ke 3 penyedia"
+  A->>App: agentAsk: buka/lanjutkan chat per penyedia<br/>pesan sistem "Ditanyakan oleh Agen Cari" + pertanyaan peminta
+  App-->>P1: Pesan baru
+  App-->>P2: Pesan baru
+  App-->>P3: Pesan baru
+  A-->>R: Status per penyedia: menunggu… (0/3)
+  P1->>App: Balasan + Kartu penawaran (Rp24.000 · 3 kg · Hari ini 17.00)
+  App-->>A: status 1/3
+  P2->>App: Balasan + Kartu penawaran (Besok 09.00, jemput +Rp5.000)
+  P3->>App: Balasan + Kartu penawaran
+  App-->>A: status 3/3
+  A-->>R: Rangkuman berkutipan + saran ("[1] satu-satunya yang bisa hari ini")<br/>status: Menunggu konfirmasimu
+  R->>A: "Ambil [1]"
+  A-->>R: Konfirmasi: ambil Nia Laundry, Rp24.000 · 3 kg · Hari ini 17.00?
+  alt Ya, ambil
+    R->>A: Ya, ambil
+    A->>App: agentChoose: quote [1] accepted → job agreed
+    App-->>P1: "Penawaran diterima. Pekerjaan tercatat: Disepakati."
+    App-->>P2: Pesan sopan "kali ini saya pilih penyedia lain" · quote declined
+    App-->>P3: Pesan sopan "kali ini saya pilih penyedia lain" · quote declined
+    A-->>R: Tercatat: Disepakati · "Lanjutkan di chat" → alur 3 (Dikerjakan → Selesai → Konfirmasi)
+  else Batal
+    R->>A: Batal → kembali ke pilihan, belum ada yang diterima
+  end
+```
+
+**Aturan**
+- Agen hanya **mengusulkan**. Pertanyaan baru terkirim setelah peminta menekan "Tanyakan", dan penawaran baru diterima setelah peminta menekan "Ya, ambil". Tidak ada keputusan otomatis.
+- Maksimal 3 penyedia per putaran, supaya penyedia tidak dibanjiri pertanyaan yang sama.
+- Pertanyaan usulan disusun dari kebutuhan: "kapan paling cepat", "kira-kira totalnya berapa", plus "bisa dijemput ke {area}" bila relevan.
+- Percakapan yang dibuat agen adalah chat biasa: muncul di tab **Chat**, bisa dibuka dari tiap baris ("Buka chat"), dan diberi label sistem "Ditanyakan oleh Agen Cari".
+- Rangkuman agen hanya memakai kartu penawaran yang benar-benar masuk. Saran: yang bisa paling cepat (hari ini), lalu total paling hemat.
+- Setelah memilih, penawaran penyedia lain otomatis `declined` dan mereka menerima pesan penutup yang sopan.
+- **Prototipe:** balasan penyedia disimulasikan dari data jasanya (`oper-fe/src/lib/sim.ts`): urutan 1 cepat & bisa hari ini, urutan 2 hari ini lebih malam (atau besok bila sedang tutup), urutan 3 hari ini penuh → besok. Tarif = paket termurah × jumlah (default 3 kg untuk satuan kg) + Rp5.000 bila jemput tidak disebut. Ditandai 🧪.
+- **Versi nyata (P1):** pesan dikirim lewat Realtime/push ke penyedia; agen menunggu maks. 30 menit, lalu merangkum yang sudah membalas dan menandai sisanya "belum membalas".
+
+**Setelah konfirmasi: pelacakan di peta**
+- Bila penyedia **datang ke pengguna** (jasa antar-jemput, jastip, angkut, tebengan), peta beralih ke mode lacak: jalur jalan dari penyedia ke pengguna tergambar, penanda penyedia bergerak di jalur itu, dan label di peta menunjukkan sisa waktu.
+- Agen mengabarkan di chat: berangkat (dengan perkiraan tiba & jarak jalan) → setengah jalan → hampir sampai → sudah sampai, lalu tombol "Lanjutkan di chat".
+- Bila penyedia **tidak** antar-jemput, agen memberi tahu bahwa kebutuhan dibawa ke lokasi penyedia beserta jaraknya.
+- **Prototipe:** posisi penyedia disimulasikan sepanjang rute OSRM dan perjalanan dipercepat (20–45 dtk); perkiraan tiba dihitung dengan kecepatan 18 km/jam. Versi nyata memakai lokasi langsung dari HP penyedia (P1, dengan izin).
 
 ## 2. Tanya AI: cara kerja (pola alphaXiv)
+
+> Panel Tanya AI kini dipakai di **Bandingkan** dan **Profil jasa**. Pencarian utama memakai Agen Cari (alur 1).
 
 ```mermaid
 sequenceDiagram
@@ -283,13 +355,13 @@ stateDiagram-v2
 ## 8. Skenario demo
 
 ### 8.1 Video (≤ 2 menit)
-Naskah per detik ada di [TODO §E](TODO.md#e-video). Alur: masalah (info jasa tersebar di grup & X) → Beranda jasa sekitar → cari bahasa bebas → Tanya AI dengan kutipan → bandingkan → chat → kartu penawaran → selesai → status fitur jadi vs rencana.
+Naskah per detik ada di [TODO §E](TODO.md#e-video). Alur: masalah (info jasa tersebar di grup & X) → Beranda jasa sekitar → tulis kebutuhan → Agen Cari memindai & menandai yang terdekat di peta → agen menanyakan ke 3 penyedia → rangkuman + konfirmasi → Disepakati → selesai → status fitur jadi vs rencana.
 
 ### 8.2 Demo langsung (3 menit, Final Day)
 1. **Masalah (20 dtk):** screenshot grup WA dan X yang berisi "ada yang tau laundry/tukang deket sini?" tanpa jawaban jelas; angka hasil hitungan.
-2. **Temukan (30 dtk):** HP Sari (area Sekeloa) → Beranda menampilkan laundry, tukang, jastip sekitar → ketik "laundry antar jemput di bawah 8rb/kg" → chip filter → hasil.
-3. **Tanya AI (40 dtk):** tekan "Tanya AI" → "mana yang paling cocok kalau butuh besok pagi?" → jawaban streaming dengan [1][2] → klik [2] → kartu tersorot → "Bandingkan [1][2][3]" → tabel + ringkasan.
-4. **Chat (50 dtk):** Chat penyedia [2] → "Rapikan jadi kartu" → kartu kebutuhan → di laptop (akun Bu Rina) pesan masuk realtime → kirim kartu penawaran → di HP terima → "Selesai" → konfirmasi "Akan merekomendasikan".
+2. **Temukan (40 dtk):** HP Sari (area Sekeloa) → Beranda, placeholder berganti contoh kebutuhan → ketik "laundry antar jemput 3 kg" → Agen Cari: langkah demi langkah, radar memindai Sekeloa, 3 pin jatuh, jalur jalan tergambar → rekomendasi dengan [1][2][3] → ketuk [1] → pin & kartu tersorot.
+3. **Agen bertanya untukmu (40 dtk):** "Mau aku tanyakan dulu ke penyedia?" → biarkan 3 penyedia tercentang → "Tanyakan ke 3 penyedia" → status menunggu → balasan masuk satu per satu dengan kartu penawaran (di laptop akun penyedia, pesan muncul di tab Chat) → rangkuman + saran "[1] satu-satunya yang bisa hari ini".
+4. **Konfirmasi & selesai (40 dtk):** "Ambil [1]" → konfirmasi "Ya, ambil" → Tercatat: Disepakati, penyedia lain diberi tahu → "Lanjutkan di chat" → Dikerjakan → Selesai → konfirmasi "Akan merekomendasikan".
 5. **Papan Butuh (30 dtk):** di HP Sari: "+ Posting kebutuhan" → "butuh angkut lemari sabtu pagi sekeloa ke cisitu, fee 100rb" → kartu rapi → terbit → di laptop akun Pak Asep, kartu muncul di tab Sekitar + notifikasi → "Tawarkan bantuan" → kartu penawaran masuk di HP Sari.
 6. **Penyedia baru (20 dtk):** "Tawarkan jasa" → cerita bebas "servis laptop, ganti thermal paste 75rb, bisa ke kos daerah dago" → draf terisi → terbit → langsung muncul di pencarian.
 7. **Ketahanan (10 dtk):** `AGENT_DISABLED=1` → cari tetap jalan dengan chip (fallback), tombol Tanya AI menampilkan "AI sedang tidak tersedia".

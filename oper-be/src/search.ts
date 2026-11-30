@@ -79,7 +79,7 @@ export function publicSummary(s: Service) {
     category: s.category,
     provider: p.name,
     areas: s.areas,
-    route: s.routeFrom && s.routeTo ? `${s.routeFrom} → ${s.routeTo}` : null,
+    route: s.routeFrom && s.routeTo ? `${s.routeFrom} – ${s.routeTo}` : null,
     packages: s.packages.map((x) => ({ name: x.name, price_min: x.priceMin, price_max: x.priceMax ?? null, unit: x.unit, note: x.note ?? null })),
     price_from: priceFrom(s),
     schedule: s.schedule,

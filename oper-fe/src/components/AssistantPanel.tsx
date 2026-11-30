@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowUp, MessageCircle, Scale, Sparkles, X } from "lucide-react";
+import { ArrowUp, MessageCircle, MessageSquareText, Scale, X } from "lucide-react";
 import { publicSummary } from "@oper/be/search";
 import type { Service } from "@oper/be/seed";
 import { priceFrom, provider } from "@oper/be/seed";
 import { rupiah } from "@oper/be/domain";
 import { modelLabel } from "@oper/agent/models";
 import { useStore } from "@/lib/store";
-import { EngineChip } from "./ui";
+import { EngineChip, Meta, cleanTitle } from "./ui";
 
 type Turn = { role: "user" | "assistant"; content: string; flagged?: boolean; mode?: "ai" | "rules"; error?: boolean };
 
@@ -25,7 +25,7 @@ function renderInline(text: string, cites: Service[], onCite: (n: number) => voi
       const s = cites[n - 1];
       if (!s) return <span key={i}>{p}</span>;
       return (
-        <button key={i} className="cite" data-on={active === n} onClick={() => onCite(n)} onMouseEnter={() => onCite(n)} title={`${s.title} · ${provider(s.providerId).name} · ${priceFrom(s) != null ? rupiah(priceFrom(s)!) : "tarif tidak disebut"}`} aria-label={`Sumber ${n}: ${s.title}`}>
+        <button key={i} className="cite" data-on={active === n} onClick={() => onCite(n)} onMouseEnter={() => onCite(n)} title={`${s.title}, ${provider(s.providerId).name}, ${priceFrom(s) != null ? rupiah(priceFrom(s)!) : "tarif tidak disebut"}`} aria-label={`Sumber ${n}: ${s.title}`}>
           {n}
         </button>
       );
@@ -122,13 +122,13 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed }: { so
   return (
     <section className="ai-panel h-full" aria-label="Tanya AI">
       <div className="ai-head">
-        <span className="ai-orb" data-busy={busy}>
-          <Sparkles size={17} />
+        <span className="ai-orb">
+          <MessageSquareText size={16} />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="font-extrabold text-[15px] tracking-tight">Tanya AI</div>
-          <div className="text-[11.5px] muted truncate">
-            {cites.length} jasa dari {context} · {modelLabel(model)}
+          <div className="font-semibold text-md">Tanya AI</div>
+          <div className="text-xs muted truncate">
+            <Meta items={[`${cites.length} jasa dari ${context}`, modelLabel(model)]} />
           </div>
         </div>
         {onClose && (
@@ -140,11 +140,10 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed }: { so
       <div className="ai-body" ref={body} aria-live="polite">
         {!turns.length && (
           <div className="fade-in">
-            <p className="text-[13.5px] muted leading-relaxed">Aku hanya menjawab dari jasa di daftar ini dan selalu menyebut sumbernya. Tarif atau jadwal yang tidak ditulis penyedia akan kubilang &quot;tidak disebut&quot;.</p>
-            <div className="grid gap-2 mt-3 stagger">
+            <p className="text-base muted">Aku hanya menjawab dari jasa di daftar ini dan selalu menyebut sumbernya. Tarif atau jadwal yang tidak ditulis penyedia akan kubilang &quot;tidak disebut&quot;.</p>
+            <div className="grid gap-2 mt-4">
               {ideas.map((q) => (
-                <button key={q} className="chip !justify-start !rounded-2xl !text-left !whitespace-normal !py-2.5" onClick={() => ask(q)}>
-                  <Sparkles size={13} className="text-[var(--violet)] flex-none" />
+                <button key={q} className="chip !justify-start !text-left !whitespace-normal" onClick={() => ask(q)}>
                   {q}
                 </button>
               ))}
@@ -159,7 +158,7 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed }: { so
           ) : (
             <motion.div key={i} className="ai-a" initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }}>
               {!t.content && busy ? (
-                <span className="thinking-shimmer text-[13.5px]">Membaca {cites.length} jasa…</span>
+                <span className="thinking-shimmer text-base">Membaca {cites.length} jasa…</span>
               ) : (
                 <>
                   <Answer text={t.content} cites={cites} onCite={cite} active={active} />
@@ -196,7 +195,7 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed }: { so
             {cites.slice(0, 6).map((s, i) => (
               <button key={s.id} className="ai-src" onClick={() => cite(i + 1)}>
                 <b>{i + 1}</b>
-                <span className="truncate max-w-[150px]">{s.title}</span>
+                <span className="truncate max-w-[150px]">{cleanTitle(s.title)}</span>
               </button>
             ))}
           </div>
@@ -211,7 +210,7 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed }: { so
       >
         <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Tanya soal jasa di daftar ini…" aria-label="Pertanyaan untuk AI" />
         <button className="send-btn" disabled={!input.trim() || busy} aria-label="Kirim pertanyaan">
-          <ArrowUp size={19} />
+          <ArrowUp size={18} />
         </button>
       </form>
     </section>

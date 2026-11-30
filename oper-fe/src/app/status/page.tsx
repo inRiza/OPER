@@ -2,7 +2,8 @@ import { StatusTag } from "@/components/ui";
 
 const ROWS: [string, string, "live" | "sim" | "plan"][] = [
   ["Jelajah sekitar", "Beranda per area + area sebelah, kategori, buka sekarang", "live"],
-  ["Pencarian bahasa bebas", "Chip filter dari AI atau mesin aturan; hasil tidak menunggu AI", "live"],
+  ["Agen Cari (chat)", "Kebutuhan bebas → filter AI/aturan → hasil terdekat → rekomendasi berkutipan", "live"],
+  ["Peta hasil terdekat", "Pin bernomor = kutipan [n]; lokasi penyedia masih titik perkiraan per area", "sim"],
   ["Tanya AI berkutipan", "Streaming, kutipan [n] menyorot kartu, guard angka tarif", "live"],
   ["Bandingkan", "Tabel 2–4 jasa + ringkasan berkutipan", "live"],
   ["Profil jasa", "Paket, jadwal, area, syarat, FAQ, badge kepercayaan, bagikan", "live"],
@@ -20,15 +21,15 @@ const ROWS: [string, string, "live" | "sim" | "plan"][] = [
 
 export default function Status() {
   return (
-    <div className="page pt-5">
+    <div className="page page-narrow page-head">
       <h1 className="h1">Status fitur</h1>
-      <p className="muted text-[13.5px] mt-1">Supaya jelas mana yang sudah berfungsi, mana yang memakai data/alur tiruan, dan mana yang masih rencana.</p>
-      <div className="card mt-4 overflow-hidden stagger">
+      <p>Supaya jelas mana yang sudah berfungsi, mana yang memakai data/alur tiruan, dan mana yang masih rencana.</p>
+      <div className="card mt-6 overflow-hidden">
         {ROWS.map(([t, d, s]) => (
           <div key={t} className="row-link !items-start">
             <div className="flex-1 min-w-0">
-              <b className="block text-[14.5px]">{t}</b>
-              <span className="text-[12.5px] muted">{d}</span>
+              <b className="row-title">{t}</b>
+              <span className="row-sub">{d}</span>
             </div>
             <StatusTag s={s} />
           </div>

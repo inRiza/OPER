@@ -19,8 +19,8 @@ export function ModelPicker() {
 
   return (
     <div className="relative" ref={box}>
-      <button className="chip !min-h-[36px] !px-3 !text-[12.5px]" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
-        <span className={`live-dot ${model === "rules" ? "" : "brand"}`} style={model === "rules" ? { background: "var(--muted-2)" } : undefined} />
+      <button className="chip top-ctl" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
+        <span className={`live-dot ${model === "rules" ? "off" : ""}`} />
         <span className="max-w-[110px] truncate">{modelLabel(model)}</span>
         <ChevronDown size={13} className="muted" />
       </button>
@@ -33,10 +33,9 @@ export function ModelPicker() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-            className="absolute right-0 top-[calc(100%+8px)] z-50 w-[260px] card p-1.5"
-            style={{ boxShadow: "var(--shadow-card)" }}
+            className="absolute right-0 top-[calc(100%+8px)] z-50 w-[260px] card p-1 shadow-[var(--shadow-md)]"
           >
-            <div className="label px-3 pt-2 pb-1.5 flex items-center gap-1.5">
+            <div className="label px-3 pt-2 pb-2 flex items-center gap-2">
               <Cpu size={12} /> Model untuk fitur AI
             </div>
             {MODELS.map((m) => (
@@ -44,7 +43,7 @@ export function ModelPicker() {
                 key={m.id}
                 role="option"
                 aria-selected={m.id === model}
-                className="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 text-left hover:bg-[var(--subtle)]"
+                className="w-full flex items-center gap-2 rounded-[var(--r-ctl)] px-3 py-2 text-left hover:bg-[var(--subtle)]"
                 onClick={() => {
                   set("model", m.id);
                   setOpen(false);
@@ -52,8 +51,8 @@ export function ModelPicker() {
                 }}
               >
                 <span className="flex-1">
-                  <span className="block text-[13.5px] font-bold">{m.label}</span>
-                  <span className="block text-[12px] muted">{m.note}</span>
+                  <span className="block text-base font-semibold">{m.label}</span>
+                  <span className="block text-sm muted">{m.note}</span>
                 </span>
                 {m.id === model && <Check size={16} className="text-[var(--brand)]" />}
               </button>

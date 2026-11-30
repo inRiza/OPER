@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowRight, ChevronRight, MapPin, Megaphone, Search, Sparkles } from "lucide-react";
-import { AREAS, CATEGORIES, areaLabel, isOpenAt, withNeighbors, type AreaCode } from "@oper/be/domain";
+import { ArrowRight, ChevronRight, MapPin, Megaphone, MessageSquareText } from "lucide-react";
+import { AREAS, CATEGORIES, areaLabel, areaShort, isOpenAt, nearestArea, withNeighbors } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { CatIcon } from "@/components/icons";
+import { RotatingPlaceholder } from "@/components/RotatingPlaceholder";
 import { ServiceCard } from "@/components/ServiceCard";
 import { SectionHead, Sheet } from "@/components/ui";
 import { useStore } from "@/lib/store";
 
-const PROMPTS = ["laundry antar jemput di bawah 8rb/kg", "angkut lemari sabtu pagi", "servis laptop panas", "tebengan ke jatinangor jumat", "print jilid dekat ganesha"];
 
 export default function Home() {
   const router = useRouter();
@@ -31,17 +31,13 @@ export default function Home() {
   return (
     <div className="page">
       <section className="hero">
-        <button className="chip !min-h-[34px] !text-[12.5px]" onClick={() => setPick(true)} aria-label="Ganti area">
-          <MapPin size={14} className="text-[var(--brand)]" />
+        <button className="chip chip-sm" onClick={() => setPick(true)} aria-label="Ganti area">
+          <MapPin size={14} />
           {areaLabel(area)}
           <ChevronRight size={14} className="muted" />
         </button>
-        <h1 className="hero-title mt-3">
-          Butuh bantuan
-          <br />
-          <em>di sekitar {areaLabel(area).split("/")[0]}?</em>
-        </h1>
-        <p className="muted text-[14px] mt-2">
+        <h1 className="hero-line mt-4">Butuh bantuan di sekitar &ldquo;{areaShort(area)}&rdquo;?</h1>
+        <p className="muted text-md mt-3">
           {near.length} jasa dari warga, usaha kecil, dan mahasiswa di area ini dan sekitarnya.
         </p>
         <form
@@ -51,45 +47,40 @@ export default function Home() {
             go(q);
           }}
         >
-          <Search size={19} className="muted flex-none" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ketik bebas: laundry antar jemput di bawah 8rb/kg" aria-label="Cari jasa" enterKeyHint="search" />
-          <button className="send-btn !w-[42px] !h-[42px] !rounded-[13px]" aria-label="Cari" disabled={!q.trim()}>
+          <MessageSquareText size={18} className="muted flex-none" />
+          <span className="ph-wrap">
+            <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Apa yang kamu butuhkan?" enterKeyHint="search" />
+            <RotatingPlaceholder show={!q} />
+          </span>
+          <button className="send-btn send-btn-sm" aria-label="Cari" disabled={!q.trim()}>
             <ArrowRight size={18} />
           </button>
         </form>
-        <div className="chips mt-3">
-          {PROMPTS.map((p) => (
-            <button key={p} className="chip !min-h-[34px] !text-[12.5px]" onClick={() => go(p)}>
-              <Sparkles size={12} className="text-[var(--violet)]" />
-              {p}
-            </button>
-          ))}
-        </div>
       </section>
 
-      <section className="section !mt-2">
+      <section className="section !mt-6">
         <div className="cat-grid stagger">
           {CATEGORIES.map((c) => (
             <Link key={c.code} href={`/search?cat=${c.code}`} className="cat-tile">
               <span className="cat-ico">
-                <CatIcon code={c.code} size={22} />
+                <CatIcon code={c.code} size={20} />
                 {counts[c.code] > 0 && <span className="cat-count">{counts[c.code]}</span>}
               </span>
-              {c.label.split(" ")[0].replace("/", "")}
+              {c.label.split(/[ /]/)[0]}
             </Link>
           ))}
         </div>
       </section>
 
-      <Link href={role === "provider" ? "/feed" : "/need/new"} className="card pad mt-6 flex items-center gap-3 !rounded-[20px]" style={{ background: "linear-gradient(120deg, var(--brand-soft), var(--surface) 70%)" }}>
-        <span className="row-ico !w-11 !h-11 !rounded-[14px]">
-          <Megaphone size={20} />
+      <Link href={role === "provider" ? "/feed" : "/need/new"} className="promo">
+        <span className="row-ico !w-10 !h-10">
+          <Megaphone size={18} />
         </span>
         <span className="flex-1 min-w-0">
-          <b className="block text-[14.5px]">{role === "provider" ? `${openNeeds.length} orang butuh bantuan di sekitarmu` : "Tidak ketemu yang pas?"}</b>
-          <span className="text-[12.5px] muted">{role === "provider" ? "Lihat papan Sekitar dan tawarkan bantuan." : "Posting kebutuhan + fee, biar penyedia sekitar yang datang."}</span>
+          <b className="row-title">{role === "provider" ? `${openNeeds.length} orang butuh bantuan di sekitarmu` : "Tidak ketemu yang pas?"}</b>
+          <span className="row-sub">{role === "provider" ? "Lihat papan Sekitar dan tawarkan bantuan." : "Posting kebutuhan + fee, biar penyedia sekitar yang datang."}</span>
         </span>
-        <ArrowRight size={18} className="text-[var(--brand)]" />
+        <ArrowRight size={18} className="muted" />
       </Link>
 
       {openNow.length > 0 && (
@@ -107,10 +98,9 @@ export default function Home() {
         </section>
       )}
 
-      <div className="lg:grid lg:grid-cols-2 lg:gap-6">
-        <section className="section">
+      <section className="section">
           <SectionHead title="Sering dipakai tetangga" sub="Rekam jejak pekerjaan selesai terbanyak" />
-          <div className="list stagger">
+          <div className="list card-grid">
             {popular.map((s) => (
               <ServiceCard key={s.id} s={s} />
             ))}
@@ -118,25 +108,24 @@ export default function Home() {
         </section>
         <section className="section">
           <SectionHead title="Baru di sekitarmu" sub="Penyedia yang baru bergabung" />
-          <div className="list stagger">
+          <div className="list card-grid">
             {fresh.map((s) => (
               <ServiceCard key={s.id} s={s} />
             ))}
           </div>
         </section>
-      </div>
+      
 
-      <Sheet open={pick} onClose={() => setPick(false)} label="Pilih area" title={<b className="text-[17px]">Area saya</b>}>
-        <div className="px-5 pb-5 overflow-y-auto">
-          <p className="text-[13px] muted mb-3">Lokasi cukup di tingkat area. Koordinat tidak disimpan.</p>
+      <Sheet open={pick} onClose={() => setPick(false)} label="Pilih area" title={<b className="sheet-title">Area saya</b>}>
+        <div className="sheet-body">
+          <p className="text-sm muted mb-4">Lokasi cukup di tingkat area. Koordinat tidak disimpan.</p>
           <button
             className="btn btn-block mb-3"
             onClick={() => {
               if (!navigator.geolocation) return;
               navigator.geolocation.getCurrentPosition(
                 (pos) => {
-                  const pts: [AreaCode, number, number][] = [["ganesha", -6.8915, 107.6107], ["dago", -6.8853, 107.6135], ["cisitu", -6.8786, 107.6118], ["sekeloa", -6.8826, 107.6195], ["tubagus", -6.8823, 107.6235], ["pelesiran", -6.8955, 107.6066], ["cigadung", -6.8707, 107.6232], ["jatinangor", -6.9285, 107.7726]];
-                  const best = pts.sort((a, b) => Math.hypot(a[1] - pos.coords.latitude, a[2] - pos.coords.longitude) - Math.hypot(b[1] - pos.coords.latitude, b[2] - pos.coords.longitude))[0][0];
+                  const best = nearestArea({ lat: pos.coords.latitude, lng: pos.coords.longitude });
                   set("area", best);
                   setPick(false);
                 },
@@ -150,7 +139,7 @@ export default function Home() {
             {AREAS.map((a) => (
               <button
                 key={a.code}
-                className={`chip !justify-start !rounded-2xl ${a.code === area ? "on" : ""}`}
+                className={`chip !justify-start ${a.code === area ? "on" : ""}`}
                 onClick={() => {
                   set("area", a.code);
                   setPick(false);

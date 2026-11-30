@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
-import { ArrowLeft, MessageCircle, Sparkles, X } from "lucide-react";
+import { Columns3, MessageCircle, MessageSquareText, X } from "lucide-react";
 import { areaShort, rupiah, scheduleText } from "@oper/be/domain";
 import { priceFrom, priceUnit, provider } from "@oper/be/seed";
 import { publicSummary } from "@oper/be/search";
 import { compareSummary } from "@oper/agent/rules";
 import { Answer, AssistantPanel } from "@/components/AssistantPanel";
-import { Avatar, Empty, Sheet, Unknown } from "@/components/ui";
+import { Avatar, BackLink, Empty, Sheet, Unknown, cleanTitle } from "@/components/ui";
 import { useStore } from "@/lib/store";
 
 function CompareView() {
@@ -22,9 +22,10 @@ function CompareView() {
 
   if (list.length < 2)
     return (
-      <div className="page pt-6">
-        <Empty icon={<Sparkles size={26} />} title="Pilih minimal 2 jasa">
-          <p className="muted text-[13.5px] mt-1 mb-4">Tekan &quot;Bandingkan&quot; di kartu jasa pada hasil pencarian.</p>
+      <div className="page page-narrow">
+        <BackLink />
+        <Empty icon={<Columns3 size={22} />} title="Pilih minimal 2 jasa">
+          <p className="muted text-base mt-2 mb-4">Tekan &quot;Bandingkan&quot; di kartu jasa pada hasil pencarian.</p>
           <Link href="/search" className="btn">
             Ke pencarian
           </Link>
@@ -52,29 +53,24 @@ function CompareView() {
   ];
 
   return (
-    <div className="page pt-4">
-      <Link href="/search" className="link mb-3">
-        <ArrowLeft size={15} /> Kembali
-      </Link>
+    <div className="page">
+      <BackLink />
       <h1 className="h1">Bandingkan {list.length} jasa</h1>
 
-      <div className="glass mt-4">
-        <div className="flex items-center gap-2 mb-2">
-          <span className="ai-orb !w-8 !h-8 !rounded-[10px]">
-            <Sparkles size={15} />
-          </span>
-          <b className="text-[14px]">Ringkasan</b>
+      <div className="glass mt-6">
+        <div className="flex items-center gap-2 mb-3">
+          <b className="text-md">Ringkasan</b>
           <span className="engine engine-rules">Dari data tabel</span>
         </div>
-        <div className="ai-a text-[14px]">
+        <div className="ai-a">
           <Answer text={summary} cites={list} onCite={() => {}} active={null} />
         </div>
-        <button className="ai-btn mt-3" onClick={() => setAi(true)}>
-          <Sparkles size={15} /> Tanya AI soal perbandingan ini
+        <button className="ai-btn mt-4" onClick={() => setAi(true)}>
+          <MessageSquareText size={16} /> Tanya AI soal perbandingan ini
         </button>
       </div>
 
-      <div className="cmp-wrap mt-5">
+      <div className="cmp-wrap mt-6">
         <table className="cmp">
           <thead>
             <tr>
@@ -82,7 +78,7 @@ function CompareView() {
               {list.map((s, i) => (
                 <th key={s.id}>
                   <div className="flex items-start gap-2">
-                    <span className="cite !static !min-w-[22px] !h-[22px]">{i + 1}</span>
+                    <span className="cite">{i + 1}</span>
                     <button className="ml-auto muted" aria-label="Keluarkan dari perbandingan" onClick={() => toggleCompare(s.id)}>
                       <X size={14} />
                     </button>
@@ -90,10 +86,10 @@ function CompareView() {
                   <div className="flex items-center gap-2 mt-2">
                     <Avatar name={provider(s.providerId).name} size={30} />
                     <div className="min-w-0">
-                      <Link href={`/s/${s.id}`} className="block font-bold text-[13.5px] leading-tight hover:underline">
-                        {s.title}
+                      <Link href={`/s/${s.id}`} className="block font-semibold text-base leading-tight hover:underline">
+                        {cleanTitle(s.title)}
                       </Link>
-                      <span className="text-[11.5px] muted">{provider(s.providerId).name}</span>
+                      <span className="text-xs muted font-normal">{provider(s.providerId).name}</span>
                     </div>
                   </div>
                 </th>

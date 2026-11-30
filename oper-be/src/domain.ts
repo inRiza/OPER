@@ -69,7 +69,7 @@ export function scheduleText(schedule: Slot[] | null): string {
       const label = contiguous ? `${DAY[sorted[0]]}–${DAY[sorted[sorted.length - 1]]}` : sorted.map((d) => DAY[d]).join(", ");
       return `${label} ${t.replace(/:00/g, ".00")}`;
     })
-    .join(" · ");
+    .join("; ");
 }
 
 export const week = (days: number[], start: string, end: string): Slot[] => days.map((dow) => ({ dow, start, end }));
@@ -95,3 +95,44 @@ export const initials = (name: string) =>
     .join("");
 
 export const BANNED = /\b(joki|titip absen|obat keras|jual akun|akun premium|kredensial)\b/i;
+
+/* ---------- Lokasi (MOCK) ----------
+   Titik tengah tiap area, perkiraan kasar. Lokasi jasa belum dikumpulkan dari penyedia,
+   jadi setiap jasa diberi titik simulasi di sekitar area utamanya (lihat serviceLocation). */
+export type LatLng = { lat: number; lng: number };
+
+export const AREA_CENTER: Record<AreaCode, LatLng> = {
+  ganesha: { lat: -6.8915, lng: 107.6107 },
+  dago: { lat: -6.8853, lng: 107.6135 },
+  cisitu: { lat: -6.8786, lng: 107.6118 },
+  sekeloa: { lat: -6.8826, lng: 107.6195 },
+  tubagus: { lat: -6.8823, lng: 107.6235 },
+  pelesiran: { lat: -6.8955, lng: 107.6066 },
+  cigadung: { lat: -6.8707, lng: 107.6232 },
+  jatinangor: { lat: -6.9285, lng: 107.7726 },
+};
+
+export function nearestArea(p: LatLng): AreaCode {
+  return (Object.entries(AREA_CENTER) as [AreaCode, LatLng][]).sort((a, b) => distanceKm(a[1], p) - distanceKm(b[1], p))[0][0];
+}
+
+/** Titik simulasi yang stabil: pusat area pertama + geser ±~300 m berdasarkan hash id. */
+export function serviceLocation(s: { id: string; areas: readonly AreaCode[] }): LatLng {
+  const base = AREA_CENTER[s.areas[0] ?? "ganesha"];
+  let h = 2166136261;
+  for (const c of s.id) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const dx = ((h & 0xffff) / 0xffff - 0.5) * 0.0055;
+  const dy = (((h >>> 16) & 0xffff) / 0xffff - 0.5) * 0.0055;
+  return { lat: base.lat + dy, lng: base.lng + dx };
+}
+
+export function distanceKm(a: LatLng, b: LatLng): number {
+  const R = 6371;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+export const kmText = (km: number) => (km < 1 ? `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m` : `${km.toFixed(1).replace(".", ",")} km`);
