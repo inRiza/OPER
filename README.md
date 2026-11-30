@@ -8,7 +8,9 @@ Oper membantu warga, mahasiswa, dan usaha kecil menemukan jasa sehari-hari seper
 
 Prototipe mengambil contoh kawasan sekitar **ITB Ganesha dan Jatinangor**.
 
-[Jalankan demo](#jalankan-demo) · [Lihat galeri](docs/SCREENSHOTS.md) · [Baca arsitektur](docs/ARCHITECTURE.md)
+**Coba langsung:** [operin.vercel.app](https://operin.vercel.app) · masuk instan dengan akun demo lewat [operin.vercel.app/masuk?demo=sari](https://operin.vercel.app/masuk?demo=sari)
+
+[Jalankan demo lokal](#jalankan-demo) · [Lihat galeri](docs/SCREENSHOTS.md) · [Baca arsitektur](docs/ARCHITECTURE.md)
 
 ## Cara kerja
 
@@ -27,7 +29,7 @@ Pencarian, profil jasa, kartu kebutuhan, dan alur pesanan dapat dicoba dengan da
 
 ## Jalankan demo
 
-Gunakan **Node.js 22** dan **npm**. Jalankan dari direktori utama repo.
+Versi produksi tersedia di [https://operin.vercel.app](https://operin.vercel.app) tanpa instalasi. Akun demo memakai kata sandi `oper2026`. Untuk menjalankan di komputer sendiri, gunakan **Node.js 22** dan **npm**. Jalankan dari direktori utama repo.
 
 ```bash
 npm ci
