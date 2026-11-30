@@ -1,51 +1,51 @@
 # Oper
 
-![Demo Oper menampilkan pencarian jasa di peta, papan kebutuhan, kartu penawaran, dan status pesanan.](docs/screenshots/oper-demo.gif)
+![Oper demo showing service search on a map, the needs board, an offer card, and order status.](docs/screenshots/oper-demo.gif)
 
-**Temukan jasa di sekitar dan catat kesepakatannya dalam satu percakapan.**
+**Find services nearby and keep the agreement in one conversation.**
 
-Oper membantu warga, mahasiswa, dan usaha kecil menemukan jasa sehari-hari seperti laundry, angkut pindahan, serta servis. Tulis kebutuhan dengan bahasa sehari-hari, lihat tarif dan area layanan, lalu hubungi penyedia. Jika pilihan di katalog belum sesuai, pasang permintaan di papan **Sekitar** agar penyedia bisa menawarkan bantuan.
+Oper helps residents, students, and small businesses find everyday services such as laundry, moving help, and repairs. Describe what you need in plain language, compare rates and service areas, then contact a provider. If nothing in the catalog fits, post a request on the **Sekitar** (Nearby) board so providers can offer to help.
 
-Prototipe mengambil contoh kawasan sekitar **ITB Ganesha dan Jatinangor**.
+The prototype uses the areas around **ITB Ganesha and Jatinangor** as its example.
 
-**Coba langsung:** [operin.vercel.app](https://operin.vercel.app) · masuk instan dengan akun demo lewat [operin.vercel.app/masuk?demo=sari](https://operin.vercel.app/masuk?demo=sari)
+**Try it live:** [operin.vercel.app](https://operin.vercel.app) · sign in instantly with a demo account at [operin.vercel.app/masuk?demo=sari](https://operin.vercel.app/masuk?demo=sari)
 
-[Jalankan demo lokal](#jalankan-demo) · [Lihat galeri](docs/SCREENSHOTS.md) · [Baca arsitektur](docs/ARCHITECTURE.md)
+[Run locally](#run-the-demo) · [Screenshots](docs/SCREENSHOTS.md) · [Architecture](docs/ARCHITECTURE.md)
 
-## Cara kerja
+## How it works
 
-| Langkah | Pengalaman di Oper |
+| Step | What happens in Oper |
 | --- | --- |
-| **Cari jasa** | Agen Cari menampilkan penyedia sekitar di peta. Setiap nomor pada rekomendasi terhubung dengan kartu jasa yang memuat jarak perkiraan dan tarif mulai. |
-| **Pasang kebutuhan** | Peminta menerbitkan kartu berisi pekerjaan, area, waktu, dan anggaran. Penyedia dapat menanggapinya lewat chat. |
-| **Sepakati penawaran** | Kartu penawaran mencatat tarif, jadwal, dan syarat. Peminta meninjau lalu menerima penawaran yang dipilih. |
-| **Pantau pesanan** | **Pesan sekarang** memperlihatkan alur penerimaan dan status pesanan. Simulasi rute tersedia untuk jasa yang mendatangi peminta. |
+| **Search for a service** | The search agent shows nearby providers on a map. Each number in a recommendation links to a service card with the approximate distance and starting rate. |
+| **Post a need** | A requester publishes a card with the job, area, time, and budget. Providers can respond through chat. |
+| **Agree on an offer** | An offer card records the rate, schedule, and terms. The requester reviews offers and accepts the one they choose. |
+| **Track the order** | **Pesan sekarang** (Order now) shows the acceptance flow and order status. A simulated route is shown for services that come to the requester. |
 
-Penyedia juga dapat menyusun profil dari deskripsi singkat, lalu memeriksa dan mengubah paket, tarif, dan jadwal sebelum menerbitkannya. Lihat [alur penggunaan](docs/FLOWS.md) untuk langkah per layar.
+Providers can also draft a profile from a short description, then review and edit packages, rates, and schedules before publishing. See the [user flows](docs/FLOWS.md) for a screen-by-screen walkthrough.
 
-## Status prototipe
+## Prototype status
 
-Pencarian, profil jasa, kartu kebutuhan, dan alur pesanan dapat dicoba dengan data simulasi. Balasan penyedia, verifikasi nomor, rekam jejak, dan pelacakan perjalanan memakai data atau perilaku demo. Perubahan disimpan di browser. Penyimpanan bersama, akun terverifikasi, dan chat antarperangkat termasuk rencana pengembangan. Pembayaran berlangsung di luar Oper.
+Search, service profiles, need cards, and the order flow can be tried with simulated data. Provider replies, phone verification, track records, and trip tracking use demo data or behavior. Changes are saved in the browser. Shared storage, verified accounts, and cross-device chat are planned. Payment happens outside Oper.
 
-## Jalankan demo
+## Run the demo
 
-Versi produksi tersedia di [https://operin.vercel.app](https://operin.vercel.app) tanpa instalasi. Akun demo memakai kata sandi `oper2026`. Untuk menjalankan di komputer sendiri, gunakan **Node.js 22** dan **npm**. Jalankan dari direktori utama repo.
+The production build is available at [https://operin.vercel.app](https://operin.vercel.app) with nothing to install. Demo accounts use the password `oper2026`. To run it on your own machine, use **Node.js 22** and **npm** from the repository root.
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Buka [http://localhost:3000](http://localhost:3000), pilih **Coba sekarang**, lalu masuk dengan salah satu akun demo. Mesin aturan dapat digunakan langsung. Untuk mencoba model OpenAI, salin [`oper-fe/.env.example`](oper-fe/.env.example) ke `oper-fe/.env.local` dan isi `OPENAI_API_KEY`.
+Open [http://localhost:3000](http://localhost:3000), choose **Coba sekarang** (Try now), and sign in with one of the demo accounts. The rule engine works out of the box. To try the OpenAI models, copy [`oper-fe/.env.example`](oper-fe/.env.example) to `oper-fe/.env.local` and set `OPENAI_API_KEY`.
 
-| Workspace | Isi |
+| Workspace | Contents |
 | --- | --- |
-| [`oper-fe`](oper-fe/) | Antarmuka web dan route handler Next.js. |
-| [`oper-be`](oper-be/) | Data simulasi, kategori, area layanan, dan pencarian. |
-| [`oper-agent`](oper-agent/) | Penguraian kueri, rekomendasi, dan pembuatan draf. |
+| [`oper-fe`](oper-fe/) | Web interface and Next.js route handlers. |
+| [`oper-be`](oper-be/) | Simulated data, categories, service areas, and search. |
+| [`oper-agent`](oper-agent/) | Query parsing, recommendations, and draft generation. |
 
-## Kredit
+## Credits
 
-Oper dikembangkan oleh **Gedagedigedagedahack** untuk GDGoC ITB STACK 2026, Case 2 *Stronger Communities and Everyday Services*. Konsep pertukaran lokal terinspirasi dari ZonaUang (2025), dan rujukan bernomor pada rekomendasi terinspirasi dari [alphaXiv](https://www.alphaxiv.org/).
+Oper is built by **Gedagedigedagedahack** for GDGoC ITB STACK 2026, Case 2 *Stronger Communities and Everyday Services*. The local exchange concept is inspired by ZonaUang (2025), and the numbered references in recommendations are inspired by [alphaXiv](https://www.alphaxiv.org/).
 
-Peta memakai data [OpenStreetMap](https://www.openstreetmap.org/copyright) dan rute dari [OSRM](https://project-osrm.org/). ChatGPT membantu penyuntingan proposal dan dokumentasi. ImageGen digunakan untuk ilustrasi sampul proposal. Codex membantu penataan dokumentasi publik dan penyusunan GIF demo dari tangkapan layar Oper.
+Maps use [OpenStreetMap](https://www.openstreetmap.org/copyright) data and routes from [OSRM](https://project-osrm.org/). ChatGPT helped edit the proposal and documentation. ImageGen was used for the proposal cover illustration. Codex helped organize the public documentation and assemble the demo GIF from Oper screenshots.
