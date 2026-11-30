@@ -12,7 +12,6 @@ import { ServiceCard } from "@/components/ServiceCard";
 import { SectionHead, Sheet } from "@/components/ui";
 import { useStore } from "@/lib/store";
 
-
 export default function Home() {
   const router = useRouter();
   const { area, set, allServices, role, needs } = useStore();
@@ -30,7 +29,7 @@ export default function Home() {
 
   return (
     <div className="page">
-      <section className="hero">
+      <section className="hero home-hero">
         <button className="chip chip-sm" onClick={() => setPick(true)} aria-label="Ganti area">
           <MapPin size={14} />
           {areaLabel(area)}
@@ -64,9 +63,9 @@ export default function Home() {
             <Link key={c.code} href={`/search?cat=${c.code}`} className="cat-tile">
               <span className="cat-ico">
                 <CatIcon code={c.code} size={20} />
-                {counts[c.code] > 0 && <span className="cat-count">{counts[c.code]}</span>}
               </span>
-              {c.label.split(/[ /]/)[0]}
+              <span>{c.label.split(/[ /]/)[0]}</span>
+              <span className="cat-sub">{counts[c.code] ? `${counts[c.code]} jasa` : "Belum ada"}</span>
             </Link>
           ))}
         </div>

@@ -29,7 +29,10 @@ export type Conversation = {
   lastAt: number;
 };
 
+export type User = { name: string; email: string; role: Role; demo: boolean };
+
 type State = {
+  user: User | null;
   area: AreaCode;
   role: Role;
   model: ModelId;
@@ -51,7 +54,7 @@ const KEY = "oper:v1";
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function initial(): State {
-  return { area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], compare: [], offeredNeeds: [] };
+  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], compare: [], offeredNeeds: [] };
 }
 
 type Ctx = ReturnType<typeof useOperState>;
@@ -82,7 +85,6 @@ function useOperState() {
     try {
       localStorage.setItem(KEY, JSON.stringify(s));
     } catch {}
-    document.documentElement.dataset.theme = s.theme;
   }, [s, ready]);
 
   const later = useCallback((ms: number, fn: () => void) => {
@@ -96,7 +98,7 @@ function useOperState() {
     return () => clearTimeout(t);
   }, [toastMsg]);
 
-  const persona = PERSONA[s.role];
+  const persona = { ...PERSONA[s.role], name: s.user && !s.user.demo ? s.user.name : PERSONA[s.role].name };
   const allServices = useMemo(() => [...s.myServices, ...SERVICES], [s.myServices]);
   const myProviderServices = useMemo(
     () => allServices.filter((x) => x.providerId === "me" || (persona.providerId && x.providerId === persona.providerId)),
@@ -236,8 +238,6 @@ function useOperState() {
     },
     [sendQuote, s.convs, later, decideQuote, pushMsg],
   );
-
-  /** Agen Cari mengirim pertanyaan yang sama ke beberapa penyedia (atas persetujuan pengguna). */
   const agentAsk = useCallback(
     (serviceIds: string[], text: string) => {
       const now = Date.now();
@@ -274,8 +274,6 @@ function useOperState() {
     },
     [s.convs, allServices, later, pushMsg, sendQuote],
   );
-
-  /** Pengguna mengonfirmasi satu penyedia hasil diskusi; penyedia lain diberi tahu dengan sopan. */
   const agentChoose = useCallback(
     (convId: string, quoteId: string, others: string[]) => {
       decideQuote(convId, quoteId, true);
@@ -370,9 +368,18 @@ function useOperState() {
     });
   }, []);
 
+  const signIn = useCallback((user: User, area?: AreaCode) => {
+    setS((cur) => ({ ...cur, user, role: user.role, area: area ?? cur.area }));
+  }, []);
+
+  const signOut = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    setS((cur) => ({ ...initial(), theme: cur.theme, model: cur.model }));
+  }, []);
+
   const reset = useCallback(() => {
     timers.current.forEach(clearTimeout);
-    setS(initial());
+    setS((cur) => ({ ...initial(), user: cur.user, role: cur.role, area: cur.area, theme: cur.theme, model: cur.model }));
     toast("Data demo direset");
   }, [toast]);
 
@@ -381,7 +388,7 @@ function useOperState() {
 
   return {
     ...s, ready, persona, allServices, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
-    set, toast, toggleCompare, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, postNeed, offerHelp, publishService, setView, reset,
+    set, signIn, signOut, toast, toggleCompare, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, postNeed, offerHelp, publishService, setView, reset,
     providers: PROVIDERS,
   };
 }

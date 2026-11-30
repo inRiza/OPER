@@ -10,13 +10,10 @@ import { Meta, cleanTitle } from "@/components/ui";
 import { useStore, type Quote } from "@/lib/store";
 
 export type Hit = { n: number; service: Service; km: number; loc: LatLng };
-/** Agen menanyakan ke beberapa penyedia lalu menunggu konfirmasi pengguna. */
 export type AskTurnData = { id: string; role: "ask"; from: string; at: number; question: string; items: { n: number; serviceId: string; convId: string }[]; pending: number | null; chosen: number | null };
 
 const MAX_ASK = 3;
 const quoteText = (q: Quote) => [q.price != null ? rupiah(q.price) : "tarif menyusul", q.unit, q.when].filter(Boolean).join(", ");
-
-/** Gelembung pesan dari Agen Cari (kiri, dengan avatar). */
 export function AgentMsg({ meta, children }: { meta?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="msg-row in fade-in">
@@ -33,8 +30,6 @@ export function AgentMsg({ meta, children }: { meta?: React.ReactNode; children:
     </div>
   );
 }
-
-/** Usulan agen: pertanyaan yang bisa diedit + pilihan penyedia yang akan ditanya. */
 export function AskProposal({ hits, initial, onAsk, onHover }: { hits: Hit[]; initial: string; onAsk: (ns: number[], question: string) => void; onHover: (n: number | null) => void }) {
   const [q, setQ] = useState(initial);
   const [picked, setPicked] = useState<number[]>(() => hits.slice(0, MAX_ASK).map((h) => h.n));
@@ -70,8 +65,6 @@ export function AskProposal({ hits, initial, onAsk, onHover }: { hits: Hit[]; in
     </div>
   );
 }
-
-/** Status balasan tiap penyedia, rangkuman agen, lalu menunggu konfirmasi pilihan. */
 export function AskTurn({ ask, hits, active, onHover, onPick, onCancel, onConfirm }: { ask: AskTurnData; hits: Hit[]; active: number | null; onHover: (n: number | null) => void; onPick: (n: number) => void; onCancel: () => void; onConfirm: (n: number, quoteId: string) => void }) {
   const { allConvs } = useStore();
   const rows = ask.items.map((it) => {

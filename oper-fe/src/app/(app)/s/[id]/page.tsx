@@ -23,7 +23,7 @@ export default function ServicePage() {
       <div className="page page-narrow">
         <BackLink />
         <Empty icon={<HelpCircle size={26} />} title="Jasa tidak ditemukan">
-          <Link href="/" className="btn mt-3">
+          <Link href="/beranda" className="btn mt-3">
             Ke beranda
           </Link>
         </Empty>

@@ -1,22 +1,11 @@
 import { isOpenAt, rupiah } from "@oper/be/domain";
 import { provider, type Service } from "@oper/be/seed";
-
-/**
- * SIMULASI balasan penyedia untuk demo "Agen menanyakan ke penyedia".
- * Belum ada penyedia sungguhan yang online, jadi balasan dibuat dari data jasanya
- * (tarif, jadwal, antar-jemput, syarat) dengan variasi yang bisa ditebak per urutan:
- *   urutan 1 → cepat membalas, bisa hari ini
- *   urutan 2 → membalas, bisa hari ini lebih malam
- *   urutan 3 → membalas paling lambat, hari ini penuh, menawarkan besok
- * Tidak ada angka yang dikarang di luar tarif yang ditulis penyedia.
- */
 export type SimAnswer = { delay: number; text: string; quote: { price: number | null; unit: string | null; when: string | null; note: string | null } };
 
 const DELAYS = [2200, 3800, 5600];
 const WHEN_TODAY = ["Hari ini 17.00", "Hari ini 19.30"];
 
 export function simAnswer(s: Service, i: number, ask: string): SimAnswer {
-  // paket termurah, sama dengan "tarif mulai" yang disebut agen
   const pkg = [...s.packages].filter((p) => p.priceMin != null).sort((a, b) => a.priceMin! - b.priceMin!)[0] ?? null;
   const unit = pkg?.unit ?? null;
   const kg = ask.match(/(\d+(?:[.,]\d+)?)\s*kg/i);
@@ -38,8 +27,6 @@ export function simAnswer(s: Service, i: number, ask: string): SimAnswer {
     quote: { price, unit: unit ? qtyLabel : null, when, note: [pickupFee ? "termasuk jemput +Rp5.000" : null, s.terms].filter(Boolean).join(", ") || null },
   };
 }
-
-/** Pertanyaan pembuka yang diusulkan agen, disusun dari kebutuhan pengguna. */
 export function suggestQuestion(need: string, place: string, pickup: boolean | null) {
   const asks = ["bisa kapan paling cepat", "kira-kira totalnya berapa"];
   if (pickup || /jemput|antar/i.test(need)) asks.push(`bisa dijemput ke ${place}`);
