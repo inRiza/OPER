@@ -159,7 +159,7 @@ Item **wajib jalan sebelum rekam video (30 Nov 15.00)** ditandai ★. Detail tek
 
 | # | Item | Peran | Est. | Tenggat |
 |---|---|---|---|---|
-| ★ C1 | Init Next.js + Tailwind + shadcn + Supabase + AI SDK, deploy Vercel (link publik) | B | 2 j | 29 Nov 14.00 |
+| ★ C1 | Init monorepo Next.js 16 + Tailwind v4 + OpenAI SDK (workspaces `oper-fe`/`oper-be`/`oper-agent`), deploy Vercel (link publik) | B | 2 j | 29 Nov 14.00 |
 | ★ C2 | Migrasi `0001_init.sql` (profiles tanpa kolom status, services, service_packages, conversations, messages, quotes, jobs, feedback, needs, ai_threads, notifications, events) + trigger quote→job & status + RLS | B | 3,5 j | 29 Nov 18.00 |
 | ★ C3 | `lib/domain/*` (kategori, area + tetangga, jadwal "buka sekarang") + `lib/privacy/redact.ts` + uji unit | A + B | 1,5 j | 29 Nov 16.00 |
 | ★ C4 | Seed: 25 penyedia campuran, 40 jasa dengan paket & jadwal di 8 area, beberapa field sengaja kosong; `phone_verified_at` akun demo (🧪) | B | 1,5 j | 29 Nov 20.00 |
@@ -187,7 +187,7 @@ Item **wajib jalan sebelum rekam video (30 Nov 15.00)** ditandai ★. Detail tek
 | C21 | `0003_metrics.sql` view metrik | B | 1 j | M2 |
 | C22 | E2E `find-chat-done.spec.ts` | A | 1,5 j | M2 |
 | C23 | Pencarian hybrid pgvector + `embed-services.ts` | A + B | 3 j | M2 |
-| C24 | Verifikasi nomor HP: Supabase Phone Auth + Twilio Verify, `/verify-phone`, trigger `phone_verified_at` | B + C | 2,5 j | M2 |
+| C24 | Verifikasi nomor HP: Twilio Verify di route handler, `/verify-phone`, isi `phone_verified_at` di Neon | B + C | 2,5 j | M2 |
 | C25 | Dasbor penyedia (dilihat, chat masuk, Butuh cocok, selesai, waktu balas, perkiraan pendapatan) | B + D | 2 j | Final Day |
 | C26 | Unduh & hapus data saya (`/me`) | B | 1,5 j | M2 |
 

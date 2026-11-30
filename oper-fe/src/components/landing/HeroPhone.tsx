@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import { BadgeCheck, MapPin, Search, Sparkles, Truck } from "lucide-react";
 
 const QUERIES = ["laundry antar jemput di bawah 8rb/kg", "angkut lemari sabtu pagi", "servis laptop panas dekat dago"];
@@ -26,13 +27,12 @@ const RESULTS = [
 ];
 
 export function HeroPhone() {
+  const reduce = useReducedMotion();
   const [k, setK] = useState(0);
-  const [typed, setTyped] = useState(0);
+  const [typedRaw, setTyped] = useState(0);
+  const typed = reduce ? QUERIES[k].length : typedRaw;
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setTyped(QUERIES[0].length);
-      return;
-    }
+    if (reduce) return;
     const q = QUERIES[k];
     if (typed < q.length) {
       const t = setTimeout(() => setTyped((v) => v + 1), 45);
@@ -43,7 +43,7 @@ export function HeroPhone() {
       setTyped(0);
     }, 3400);
     return () => clearTimeout(t);
-  }, [typed, k]);
+  }, [typed, k, reduce]);
 
   const doneTyping = typed >= QUERIES[k].length;
   const showRes = typed > QUERIES[k].length * 0.35;

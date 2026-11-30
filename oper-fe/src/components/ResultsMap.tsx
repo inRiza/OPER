@@ -80,10 +80,16 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
   const bounds = useRef<Leaflet.LatLngBounds | null>(null);
   const insetRef = useRef(inset);
   const pick = useRef(onPick);
+  const userRef = useRef(user);
+  const pinsRef = useRef(pins);
+  const trackRef = useRef(track);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     pick.current = onPick;
     insetRef.current = inset;
+    userRef.current = user;
+    pinsRef.current = pins;
+    trackRef.current = track;
   });
 
   const pinKey = pins.map((p) => p.id).join(",");
@@ -100,8 +106,9 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
       lib.control.zoom({ position: "topright" }).addTo(m);
       lib.control.attribution({ position: "topleft", prefix: false }).addAttribution('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>').addTo(m);
       lib.tileLayer(TILE, { maxZoom: 19 }).addTo(m);
-      m.setView([user.lat, user.lng], 15);
-      m.setView(centerFor(m, user, 15), 15);
+      const u = userRef.current;
+      m.setView([u.lat, u.lng], 15);
+      m.setView(centerFor(m, u, 15), 15);
       routeLayer.current = lib.layerGroup().addTo(m);
       trackLayer.current = lib.layerGroup().addTo(m);
       userLayer.current = lib.layerGroup().addTo(m);
@@ -125,7 +132,7 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
       bounds.current = null;
       lib.marker([user.lat, user.lng], { icon: lib.divIcon({ className: "map-radar", html: "<span><i></i><i></i><i></i><b></b></span>", iconSize: [280, 280] }), interactive: false, keyboard: false }).addTo(userLayer.current);
       m.flyTo(centerFor(m, user, 15), 15, { duration: 0.8 });
-    } else if (phase === "idle" && !track) {
+    } else if (phase === "idle" && !trackRef.current) {
       bounds.current = null;
       m.setView(centerFor(m, user, 15), 15);
     }
@@ -143,6 +150,7 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
       dropped.current = "";
       return;
     }
+    const pins = pinsRef.current;
     const fresh = dropped.current !== `${user.lat},${user.lng}|${pinKey}`;
     pins.forEach((p, i) => {
       const style = fresh ? ` style="animation-delay:${i * DROP_GAP}ms"` : "";
@@ -158,7 +166,7 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
     if (fresh) {
       dropped.current = `${user.lat},${user.lng}|${pinKey}`;
       const pts: [number, number][] = [[user.lat, user.lng], ...pins.map((p): [number, number] => [p.lat, p.lng])];
-      if (pts.length > 1 && !track) {
+      if (pts.length > 1 && !trackRef.current) {
         bounds.current = lib.latLngBounds(pts);
         m.flyToBounds(bounds.current, { ...pad(), duration: 0.9 });
       }
@@ -181,7 +189,7 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
     routeLayer.current.clearLayers();
     lines.current.clear();
     let dead = false;
-    pins.slice(0, ROUTES_MAX).forEach(async (p, i) => {
+    pinsRef.current.slice(0, ROUTES_MAX).forEach(async (p, i) => {
       const road = await roadPath(user, p);
       if (dead || !routeLayer.current) return;
       const path = road ?? [[user.lat, user.lng], [p.lat, p.lng]];
@@ -238,7 +246,7 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
       if (!m) return;
       m.invalidateSize();
       if (bounds.current) m.flyToBounds(bounds.current, { ...pad(), duration: 0.35 });
-      else m.panTo(centerFor(m, user, m.getZoom()), { duration: 0.35 });
+      else m.panTo(centerFor(m, userRef.current, m.getZoom()), { duration: 0.35 });
     }, 180);
     return () => clearTimeout(t);
   }, [ready, inset]);
@@ -254,7 +262,7 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
         if (!m || !box.current?.clientHeight) return;
         m.invalidateSize();
         if (bounds.current) m.fitBounds(bounds.current, { ...pad(), animate: true });
-        else m.setView(centerFor(m, user, m.getZoom()), m.getZoom(), { animate: true });
+        else m.setView(centerFor(m, userRef.current, m.getZoom()), m.getZoom(), { animate: true });
       }, 200);
     });
     ro.observe(box.current);

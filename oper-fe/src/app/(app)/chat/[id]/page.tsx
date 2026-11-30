@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUp, BadgeCheck, Check, ClipboardList, HandCoins, Info, ShieldAlert, ThumbsDown, ThumbsUp } from "lucide-react";
-import { areaShort, catLabel, rupiah } from "@oper/be/domain";
+import { rupiah } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import type { NeedCard } from "@oper/agent/parse";
 import { parseNeed } from "@oper/agent/parse";
@@ -298,13 +298,15 @@ function NeedSheet({ open, onClose, initial, onSend, model }: { open: boolean; o
   const [card, setCard] = useState<NeedCard | null>(null);
   const [mode, setMode] = useState<"ai" | "rules" | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setRaw(initial);
       setCard(null);
       setMode(null);
     }
-  }, [open, initial]);
+  }
   const tidy = async () => {
     setBusy(true);
     try {
@@ -353,13 +355,15 @@ function QuoteSheet({ open, onClose, onSend, defaultPrice, defaultWhen }: { open
   const [price, setPrice] = useState("");
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setPrice(defaultPrice ? String(defaultPrice) : "");
       setWhen(defaultWhen ?? "");
       setNote("");
     }
-  }, [open, defaultPrice, defaultWhen]);
+  }
   return (
     <Sheet open={open} onClose={onClose} label="Kartu penawaran" title={<b className="sheet-title">Kartu penawaran</b>}>
       <div className="sheet-body grid gap-3">

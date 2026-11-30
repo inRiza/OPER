@@ -21,7 +21,8 @@ Kenapa urutan ini aman: jelajah + cari + chat **tidak bergantung pada AI**. Kala
 
 ### M0 — Fondasi (29 Nov)
 - [ ] `create-next-app` (TS, Tailwind, App Router), shadcn init, pnpm, ESLint/Prettier
-- [ ] Proyek Supabase (Singapore), `0001_init.sql` + `0002_rpc.sql`, generate types
+- [x] Monorepo npm workspaces `oper-fe` / `oper-be` / `oper-agent` + deploy Vercel
+- [ ] Neon Postgres (Singapore, integrasi Vercel), `0001_init.sql` + `0002_rpc.sql` (BE-10)
 - [ ] Auth email OTP (tanpa batasan domain) + SMTP Resend
 - [ ] `lib/domain/*`: kategori, area (titik tengah + tetangga), jadwal ("buka sekarang"), status pekerjaan, tingkat kepercayaan. **Dikerjakan duluan** karena dipakai semua orang
 - [ ] `lib/ai/schemas.ts` (kontrak antar-peran)
@@ -80,15 +81,15 @@ Pembagian per **area kepemilikan** supaya minim konflik file. Setiap anggota com
 
 | Peran | Anggota | Area / folder | Deliverable M1 |
 |-------|---------|---------------|----------------|
-| **A — AI** | *(isi)* | `lib/ai/**`, `lib/privacy/**`, `app/api/assistant`, `app/api/*/draft`, `tests/fixtures`, `scripts/eval-*` | `parseQuery` + fallback, Tanya AI (tools + guard), `draftService`, `needCard`, `compareSummary`, golden set |
-| **B — Data & backend** | *(isi)* | `supabase/**`, `app/api/**` (selain AI), `lib/supabase`, `lib/domain` | Migrasi, RLS, RPC `search_services`/`compare_services`/`get_or_create_conversation`/`need_board`/`match_need`, trigger quote→job & Butuh, seed |
+| **A — AI** | *(isi)* | `oper-agent/**`, `oper-fe/src/app/api/{agent,assistant,need-card,services/draft}`, `tests/fixtures`, `scripts/eval-*` | `parseQuery` + fallback, Tanya AI (tools + guard), `draftService`, `needCard`, `compareSummary`, golden set |
+| **B — Data & backend** | *(isi)* | `oper-be/**` (domain, seed, search, nanti `db.ts`/`authz.ts`/migrasi), `oper-fe/src/app/api/**` selain AI | Migrasi, RLS, RPC `search_services`/`compare_services`/`get_or_create_conversation`/`need_board`/`match_need`, trigger quote→job & Butuh, seed |
 | **C — UI temukan** | *(isi)* | `app/(app)/page.tsx`, `search`, `compare`, `s/[id]`, `components/assistant/**`, `service-card`, `filter-chips`, `compare-*` | Beranda, hasil + chip, panel Tanya AI dengan kutipan, bandingkan, profil jasa |
 | **D — UI chat, Butuh & penyedia** | *(isi)* | `app/(app)/chat/**`, `feed/**`, `need/**`, `me/**`, `components/chat/**`, `need-card`, `service-draft-editor` | Chat realtime, kartu kebutuhan/penawaran, status pekerjaan, papan Sekitar + posting Butuh + "Tawarkan bantuan", tawarkan & kelola jasa |
 | **Business / riset** *(dibagi)* | *(isi)* | `docs/**`, data riset | Hitungan chat, wawancara, survei, proposal, video |
 
 Anggota tim: M. Rizain Firdaus · Hasri Fayadh M. · Adhimas A. Bimo · Muh. Rusmin N.
 
-Kontrak antar-peran ditetapkan **pertama kali** (jam pertama M0) di `lib/ai/schemas.ts`, `lib/domain/*`, dan `lib/supabase/types.ts`. Sampai API B jadi, C dan D memakai mock dari seed yang sama.
+Kontrak antar-peran ditetapkan **pertama kali** (jam pertama M0) di `oper-be/src/domain.ts`, `oper-be/src/search.ts` (tipe `Filters`/`Result`), dan tipe di `oper-agent/src/parse.ts`. Sampai API B jadi, C dan D memakai mock dari seed yang sama.
 
 ## Definition of Done (per fitur)
 - Berjalan di mobile (375px) dan desktop

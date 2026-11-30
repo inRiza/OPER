@@ -338,7 +338,7 @@ Metrik pasca-pilot: penyedia aktif per area, pencarian/minggu, % pencarian nol h
 
 ### Keberlanjutan
 - **Mitra pilot:** 6 penyedia dari wawancara + 1–2 pengelola kos yang mau membagikan link Oper ke penghuni.
-- **Biaya:** Supabase & Vercel free tier, model mini untuk parse (di-cache) dan Tanya AI (hanya saat diminta), OTP SMS hanya untuk penyedia. Estimasi di [TODO C11](TODO.md#c-kode-prototipe).
+- **Biaya:** Neon & Vercel free tier, model mini untuk parse (di-cache) dan Tanya AI (hanya saat diminta), OTP SMS hanya untuk penyedia. Estimasi di [TODO C11](TODO.md#c-kode-prototipe).
 - **Model pendanaan setelah pilot (hipotesis, belum diuji):** gratis untuk peminta. Pilihan yang akan diuji: fitur penyedia lanjutan (statistik, postingan disorot) berbayar kecil, atau sponsor area oleh pengelola kos/RW. Tanpa komisi karena Oper tidak memproses pembayaran.
 - **Replikasi:** kategori dan area dapat dikonfigurasi untuk lingkungan lain.
 
@@ -385,8 +385,8 @@ Metrik pasca-pilot: penyedia aktif per area, pencarian/minggu, % pencarian nol h
 | Chat & kartu kebutuhan/penawaran | Kedua pihak | `conversations`, `messages`, `jobs` | Peserta percakapan | 180 hari setelah pesan terakhir |
 | Postingan linimasa & Butuh | Pengguna | `posts`, `needs` | Publik | 7 / 14 hari |
 | Konfirmasi & catatan | Peminta | `feedback` | Penulis + penerima; publik agregat | Sampai akun dihapus |
-| Nomor HP terverifikasi | OTP SMS | Supabase Auth | Sistem | Sampai akun dihapus |
-| Email | Login OTP | Supabase Auth | Sistem | Sampai akun dihapus |
+| Nomor HP terverifikasi | OTP SMS | `profiles.phone_verified_at` (nomor di tabel akun Auth.js) | Sistem | Sampai akun dihapus |
+| Email | Login OTP | Tabel `users` Auth.js (Neon) | Sistem | Sampai akun dihapus |
 | Event analitik | Aplikasi | `events` (tanpa isi pesan) | Tim (agregat) | Selama pilot |
 | Data riset | Responden dengan persetujuan | Sheet tim, anonim | Tim | Dihapus setelah kompetisi |
 
