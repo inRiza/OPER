@@ -23,7 +23,7 @@ const TITLES: [RegExp, string][] = [
   [/^\/beranda/, "Beranda"],
   [/^\/search/, "Cari jasa"],
   [/^\/s\//, "Profil jasa"],
-  [/^\/compare/, "Bandingkan"],
+  [/^\/order/, "Pesanan"],
   [/^\/feed/, "Sekitar"],
   [/^\/chat/, "Chat"],
   [/^\/need\/new/, "Posting kebutuhan"],
@@ -32,7 +32,7 @@ const TITLES: [RegExp, string][] = [
   [/^\/status/, "Status fitur"],
 ];
 
-const active = (path: string, href: string) => (href === "/beranda" ? path === "/beranda" : path.startsWith(href) || (href === "/search" && (path.startsWith("/s/") || path.startsWith("/compare"))));
+const active = (path: string, href: string) => (href === "/beranda" ? path === "/beranda" : path.startsWith(href) || (href === "/search" && path.startsWith("/s/")) || (href === "/me" && path.startsWith("/order")));
 
 function UserMenu() {
   const { persona, role, area, signOut, set, toast } = useStore();

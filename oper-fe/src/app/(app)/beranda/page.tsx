@@ -9,7 +9,7 @@ import { provider } from "@oper/be/seed";
 import { CatIcon } from "@/components/icons";
 import { RotatingPlaceholder } from "@/components/RotatingPlaceholder";
 import { ServiceCard } from "@/components/ServiceCard";
-import { SectionHead, Sheet } from "@/components/ui";
+import { SectionHead, Sheet, useMounted } from "@/components/ui";
 import { useStore } from "@/lib/store";
 
 export default function Home() {
@@ -19,7 +19,8 @@ export default function Home() {
   const [pick, setPick] = useState(false);
   const reach = useMemo(() => withNeighbors([area]), [area]);
   const near = useMemo(() => allServices.filter((s) => s.areas.some((a) => reach.includes(a))), [allServices, reach]);
-  const openNow = near.filter((s) => isOpenAt(s.schedule) === true).slice(0, 8);
+  const mounted = useMounted();
+  const openNow = mounted ? near.filter((s) => isOpenAt(s.schedule) === true).slice(0, 8) : [];
   const fresh = [...near].sort((a, b) => a.createdDaysAgo - b.createdDaysAgo).slice(0, 4);
   const popular = [...near].sort((a, b) => provider(b.providerId).completed - provider(a.providerId).completed).slice(0, 4);
   const openNeeds = needs.filter((n) => n.status === "open" && n.areas.some((a) => reach.includes(a)));

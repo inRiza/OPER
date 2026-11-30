@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, BadgeCheck, CheckCircle2, Clock3, X } from "lucide-react";
@@ -52,6 +52,9 @@ export function Meta({ items, className = "" }: { items: React.ReactNode[]; clas
     </span>
   );
 }
+const noop = () => () => {};
+export const useMounted = () => useSyncExternalStore(noop, () => true, () => false);
+
 export function BackLink({ href }: { href?: string }) {
   const router = useRouter();
   if (href)
