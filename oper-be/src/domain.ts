@@ -95,10 +95,6 @@ export const initials = (name: string) =>
     .join("");
 
 export const BANNED = /\b(joki|titip absen|obat keras|jual akun|akun premium|kredensial)\b/i;
-
-/* ---------- Lokasi (MOCK) ----------
-   Titik tengah tiap area, perkiraan kasar. Lokasi jasa belum dikumpulkan dari penyedia,
-   jadi setiap jasa diberi titik simulasi di sekitar area utamanya (lihat serviceLocation). */
 export type LatLng = { lat: number; lng: number };
 
 export const AREA_CENTER: Record<AreaCode, LatLng> = {
@@ -115,8 +111,6 @@ export const AREA_CENTER: Record<AreaCode, LatLng> = {
 export function nearestArea(p: LatLng): AreaCode {
   return (Object.entries(AREA_CENTER) as [AreaCode, LatLng][]).sort((a, b) => distanceKm(a[1], p) - distanceKm(b[1], p))[0][0];
 }
-
-/** Titik simulasi yang stabil: pusat area pertama + geser ±~300 m berdasarkan hash id. */
 export function serviceLocation(s: { id: string; areas: readonly AreaCode[] }): LatLng {
   const base = AREA_CENTER[s.areas[0] ?? "ganesha"];
   let h = 2166136261;
