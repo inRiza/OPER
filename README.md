@@ -1,53 +1,49 @@
 # Oper
 
-Cari jasa dan layanan sehari-hari **di sekitarmu**, bandingkan dengan bantuan AI, lalu ngobrol langsung dengan penyedianya. Contohnya jastip, tebengan, angkut pindahan, laundry, bersih-bersih, servis, tukang, les, dan print. Pilot: lingkungan sekitar ITB Ganesha dan Jatinangor.
+![Demo Oper menampilkan pencarian jasa di peta, papan kebutuhan, kartu penawaran, dan status pesanan.](docs/screenshots/oper-demo.gif)
 
-```
-Cari:    Beranda (jasa di area saya) ──▶ Cari bahasa bebas ──▶ [Tanya AI, opsional] ──▶ Bandingkan ──▶ Chat
-Posting: Posting kebutuhan + fee ──▶ Papan "Sekitar" penyedia ──▶ "Tawarkan bantuan" ──────────────────▶ Chat
-Chat ──▶ Penawaran ──▶ Selesai ──▶ Ulasan
-```
+**Temukan jasa di sekitar dan catat kesepakatannya dalam satu percakapan.**
 
-- **Hasil pencarian selalu langsung muncul.** Asisten AI hanya dipanggil saat kamu butuh bantuan memilih, dan setiap jawabannya mengutip kartu jasa yang jadi sumbernya.
-- **Chat in-app** dengan kartu kebutuhan dan kartu penawaran, jadi kesepakatan tercatat sampai pekerjaan selesai.
-- **Terbuka untuk semua orang.** Mahasiswa, warga, dan usaha kecil memakai alur dan aturan yang sama. Kepercayaan dibangun dari nomor terverifikasi dan rekam jejak pekerjaan selesai.
+Oper membantu warga, mahasiswa, dan usaha kecil menemukan jasa sehari-hari seperti laundry, angkut pindahan, serta servis. Tulis kebutuhan dengan bahasa sehari-hari, lihat tarif dan area layanan, lalu hubungi penyedia. Jika pilihan di katalog belum sesuai, pasang permintaan di papan **Sekitar** agar penyedia bisa menawarkan bantuan.
 
-## Dokumen
-- [PRD](docs/PRD.md): masalah, pengguna, fitur & prioritas, acceptance criteria, metrik, privasi
-- [Flow](docs/FLOWS.md): alur cari, Tanya AI, chat & kesepakatan, tawarkan jasa, Butuh, linimasa, status, skenario demo
-- [Arsitektur](docs/ARCHITECTURE.md): stack, struktur repo, skema DB + RLS, desain AI, API, keamanan
-- [Roadmap](docs/ROADMAP.md): milestone sampai Final Day 16 Des, pembagian peran
-- [TODO](docs/TODO.md): daftar kerja rinci, mencakup riset lapangan, uji, kode, proposal, dan video
-- [TICKET](docs/TICKET.md): tiket kerja per folder (`oper-fe`, `oper-be`, `oper-agent`) dengan status dan kriteria selesai
-- [Screenshot](docs/SCREENSHOTS.md): tangkapan layar web dan mobile, plus komposit Exhibit untuk proposal
+Prototipe mengambil contoh kawasan sekitar **ITB Ganesha dan Jatinangor**.
 
-## Struktur & menjalankan
+[Jalankan demo](#jalankan-demo) · [Lihat galeri](docs/SCREENSHOTS.md) · [Baca arsitektur](docs/ARCHITECTURE.md)
 
-```
-oper-fe/     Next.js (UI, PWA, route handler /api/*)      → di-deploy ke Vercel
-oper-be/     domain, data seed, pencarian (nanti Neon)
-oper-agent/  parse kueri, Tanya AI, kartu kebutuhan, draf jasa, guard, fallback
-```
+## Cara kerja
+
+| Langkah | Pengalaman di Oper |
+| --- | --- |
+| **Cari jasa** | Agen Cari menampilkan penyedia sekitar di peta. Setiap nomor pada rekomendasi terhubung dengan kartu jasa yang memuat jarak perkiraan dan tarif mulai. |
+| **Pasang kebutuhan** | Peminta menerbitkan kartu berisi pekerjaan, area, waktu, dan anggaran. Penyedia dapat menanggapinya lewat chat. |
+| **Sepakati penawaran** | Kartu penawaran mencatat tarif, jadwal, dan syarat. Peminta meninjau lalu menerima penawaran yang dipilih. |
+| **Pantau pesanan** | **Pesan sekarang** memperlihatkan alur penerimaan dan status pesanan. Simulasi rute tersedia untuk jasa yang mendatangi peminta. |
+
+Penyedia juga dapat menyusun profil dari deskripsi singkat, lalu memeriksa dan mengubah paket, tarif, dan jadwal sebelum menerbitkannya. Lihat [alur penggunaan](docs/FLOWS.md) untuk langkah per layar.
+
+## Status prototipe
+
+Pencarian, profil jasa, kartu kebutuhan, dan alur pesanan dapat dicoba dengan data simulasi. Balasan penyedia, verifikasi nomor, rekam jejak, dan pelacakan perjalanan memakai data atau perilaku demo. Perubahan disimpan di browser. Penyimpanan bersama, akun terverifikasi, dan chat antarperangkat termasuk rencana pengembangan. Pembayaran berlangsung di luar Oper.
+
+## Jalankan demo
+
+Gunakan **Node.js 22** dan **npm**. Jalankan dari direktori utama repo.
 
 ```bash
-npm install
-cp oper-fe/.env.example oper-fe/.env.local   # isi OPENAI_API_KEY (opsional)
-npm run dev                                   # http://localhost:3000
+npm ci
+npm run dev
 ```
 
-Tanpa `OPENAI_API_KEY` (atau pilih "Mesin aturan" di app), semua fitur AI memakai fallback. Daftar tiket kerja ada di [docs/TICKET.md](docs/TICKET.md).
+Buka [http://localhost:3000](http://localhost:3000), pilih **Coba sekarang**, lalu masuk dengan salah satu akun demo. Mesin aturan dapat digunakan langsung. Untuk mencoba model OpenAI, salin [`oper-fe/.env.example`](oper-fe/.env.example) ke `oper-fe/.env.local` dan isi `OPENAI_API_KEY`.
 
-## Platform
-**PWA**: satu aplikasi web. Di desktop dibuka di browser seperti web biasa; di HP bisa di-install ke home screen dan terasa seperti app native (fullscreen, ikon, notifikasi push).
+| Workspace | Isi |
+| --- | --- |
+| [`oper-fe`](oper-fe/) | Antarmuka web dan route handler Next.js. |
+| [`oper-be`](oper-be/) | Data simulasi, kategori, area layanan, dan pencarian. |
+| [`oper-agent`](oper-agent/) | Penguraian kueri, rekomendasi, dan pembuatan draf. |
 
-## Stack
-Next.js 16 (PWA) · Tailwind v4 · motion · OpenAI (streaming, pilihan model di app, fallback tanpa AI) · Neon Postgres (rencana, lihat TICKET) · Vercel
+## Kredit
 
-## Status
-Lihat tabel status fitur di [PRD §11](docs/PRD.md#11-ruang-lingkup-rilis--status). Label yang dipakai di seluruh dokumen dan demo:
-**✅ Jalan** (sudah berfungsi) · **🧪 Simulasi** (data/alur tiruan) · **🗓 Rencana** (belum dibuat).
+Oper dikembangkan oleh **Gedagedigedagedahack** untuk GDGoC ITB STACK 2026, Case 2 *Stronger Communities and Everyday Services*. Konsep pertukaran lokal terinspirasi dari ZonaUang (2025), dan rujukan bernomor pada rekomendasi terinspirasi dari [alphaXiv](https://www.alphaxiv.org/).
 
-## Sumber pihak ketiga, inspirasi & bantuan AI
-Dicatat di bagian referensi dan deklarasi proposal. Konsep Oper v3 terinspirasi dari ZonaUang (2025), dokumen rencana proyek mata kuliah sebagian anggota. Pola "hasil pencarian + panel AI berkutipan" terinspirasi dari alphaXiv. Desain, dokumen, dan kode Oper dibuat baru untuk STACK 2026.
-
-Tim Gedagedigedagedahack, GDGoC ITB STACK 2026, **Case 2: Stronger Communities and Everyday Services**.
+Peta memakai data [OpenStreetMap](https://www.openstreetmap.org/copyright) dan rute dari [OSRM](https://project-osrm.org/). ChatGPT membantu penyuntingan proposal dan dokumentasi. ImageGen digunakan untuk ilustrasi sampul proposal. Codex membantu penataan dokumentasi publik dan penyusunan GIF demo dari tangkapan layar Oper.
