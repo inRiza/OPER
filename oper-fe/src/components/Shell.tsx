@@ -2,36 +2,111 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Home, MessageCircle, Moon, Newspaper, PanelLeftClose, PanelLeftOpen, Plus, Search, Store, Sun, User } from "lucide-react";
+import { ChevronDown, Home, LogOut, MessageCircle, Moon, Newspaper, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Store, Sun, User } from "lucide-react";
+import { areaShort } from "@oper/be/domain";
 import { useStore } from "@/lib/store";
 import { Logo } from "./Logo";
 import { ModelPicker } from "./ModelPicker";
-import { Toast } from "./ui";
+import { Avatar, Toast } from "./ui";
 
 const LINKS = [
-  { href: "/", label: "Beranda", icon: Home },
+  { href: "/beranda", label: "Beranda", icon: Home },
   { href: "/search", label: "Cari", icon: Search },
   { href: "/feed", label: "Sekitar", icon: Newspaper },
   { href: "/chat", label: "Chat", icon: MessageCircle },
   { href: "/me", label: "Saya", icon: User },
 ];
 
-const active = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/search" && path.startsWith("/s/")) || (href === "/me" && path.startsWith("/order")));
+const TITLES: [RegExp, string][] = [
+  [/^\/beranda/, "Beranda"],
+  [/^\/search/, "Cari jasa"],
+  [/^\/s\//, "Profil jasa"],
+  [/^\/order/, "Pesanan"],
+  [/^\/feed/, "Sekitar"],
+  [/^\/chat/, "Chat"],
+  [/^\/need\/new/, "Posting kebutuhan"],
+  [/^\/me\/services\/new/, "Tawarkan jasa"],
+  [/^\/me/, "Akun saya"],
+  [/^\/status/, "Status fitur"],
+];
+
+const active = (path: string, href: string) => (href === "/beranda" ? path === "/beranda" : path.startsWith(href) || (href === "/search" && path.startsWith("/s/")) || (href === "/me" && path.startsWith("/order")));
+
+function UserMenu() {
+  const { persona, role, area, signOut, set, toast } = useStore();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const close = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+  return (
+    <div className="relative" ref={box}>
+      <button className="user-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label="Menu akun">
+        <Avatar name={persona.name} size={30} />
+        <span className="user-btn-text">
+          <b>{persona.name}</b>
+          <small>{role === "requester" ? "Peminta" : "Penyedia"} · {areaShort(area)}</small>
+        </span>
+        <ChevronDown size={14} className="muted" />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div role="menu" className="user-menu" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }}>
+            <div className="px-3 pb-2 pt-2.5">
+              <b className="block text-base">{persona.name}</b>
+              <span className="text-sm muted">{role === "requester" ? "Sedang sebagai peminta jasa" : "Sedang sebagai penyedia jasa"}</span>
+            </div>
+            <button
+              role="menuitem"
+              className="user-item"
+              onClick={() => {
+                const r = role === "requester" ? "provider" : "requester";
+                set("role", r);
+                setOpen(false);
+                toast(r === "provider" ? "Sekarang sebagai penyedia" : "Sekarang sebagai peminta");
+                router.push(r === "provider" ? "/feed" : "/beranda");
+              }}
+            >
+              <RefreshCw size={15} /> Ganti ke {role === "requester" ? "penyedia" : "peminta"}
+            </button>
+            <Link role="menuitem" href="/me" className="user-item" onClick={() => setOpen(false)}>
+              <User size={15} /> Akun saya
+            </Link>
+            <button
+              role="menuitem"
+              className="user-item text-[var(--danger)]"
+              onClick={() => {
+                signOut();
+                router.replace("/masuk");
+              }}
+            >
+              <LogOut size={15} /> Keluar
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const { unread, toastMsg, theme, set, role, persona, navCollapsed } = useStore();
+  const { unread, toastMsg, theme, set, navCollapsed } = useStore();
   const [fab, setFab] = useState(false);
-  const hideFab = /^\/(chat\/.+|s\/|search|need\/new|me\/services\/new|order)/.test(path);
+  const showFab = /^\/feed/.test(path);
+  const title = TITLES.find(([r]) => r.test(path))?.[1] ?? "";
 
   return (
     <div className="app-frame" data-nav={navCollapsed ? "collapsed" : undefined}>
       <aside className="sidebar" aria-label="Navigasi">
         <div className="side-block side-top">
-          <Link href="/" className="side-logo" aria-label="Oper, ke Beranda">
+          <Link href="/beranda" className="side-logo" aria-label="Oper, ke Beranda">
             <Logo size={28} word={!navCollapsed} />
           </Link>
           <button className="side-toggle" onClick={() => set("navCollapsed", !navCollapsed)} aria-label={navCollapsed ? "Buka sidebar" : "Ciutkan sidebar"} aria-expanded={!navCollapsed} title={navCollapsed ? "Buka sidebar" : "Ciutkan sidebar"}>
@@ -57,24 +132,22 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Store size={16} /> <span className="side-label">Tawarkan jasa</span>
           </Link>
         </div>
-        <div className="side-block side-me mt-auto panel p-3 text-sm">
-          <div className="label mb-1">Masuk sebagai</div>
-          <b className="text-base block">{persona.name}</b>
-          <div className="muted">{role === "requester" ? "Peminta jasa" : "Penyedia jasa"} (demo)</div>
-        </div>
+        <p className="side-block side-me mt-auto text-xs muted">Prototipe STACK 2026 · data penyedia simulasi</p>
       </aside>
 
       <div className="main-col">
         <header className="topbar">
           <div className="topbar-inner">
-            <Link href="/" className="brand-mobile shrink-0">
+            <Link href="/beranda" className="brand-mobile shrink-0">
               <Logo size={28} />
             </Link>
+            <h1 className="top-title">{title}</h1>
             <div className="top-actions">
               <ModelPicker />
               <button className="icon-btn top-ctl" aria-label={theme === "dark" ? "Mode terang" : "Mode gelap"} onClick={() => set("theme", theme === "dark" ? "light" : "dark")}>
                 {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
               </button>
+              <UserMenu />
             </div>
           </div>
         </header>
@@ -95,7 +168,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      {!hideFab && (
+      {showFab && (
         <>
           <AnimatePresence>
             {fab && (

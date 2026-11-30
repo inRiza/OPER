@@ -21,7 +21,7 @@ export function ModelPicker() {
     <div className="relative" ref={box}>
       <button className="chip top-ctl" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
         <span className={`live-dot ${model === "rules" ? "off" : ""}`} />
-        <span className="max-w-[110px] truncate">{modelLabel(model)}</span>
+        <span className="mp-label max-w-[110px] truncate">{modelLabel(model)}</span>
         <ChevronDown size={13} className="muted" />
       </button>
       <AnimatePresence>

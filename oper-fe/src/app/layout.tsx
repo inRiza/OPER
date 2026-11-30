@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter_Tight } from "next/font/google";
-import { Intro, INTRO_SCRIPT } from "@/components/Intro";
-import { Shell } from "@/components/Shell";
 import { StoreProvider } from "@/lib/store";
 import "./globals.css";
 
 const sans = Inter_Tight({ variable: "--font-app", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
+const THEME_SCRIPT = `try{var p=location.pathname;var t=JSON.parse(localStorage.getItem("oper:v1")||"{}").theme;document.documentElement.dataset.theme=(p==="/"||p.indexOf("/masuk")===0)?"light":(t||"light")}catch(e){}`;
+
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
@@ -30,13 +30,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="id" suppressHydrationWarning className={`${sans.variable} ${mono.variable}`}>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: INTRO_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>
-        <Intro />
-        <StoreProvider>
-          <Shell>{children}</Shell>
-        </StoreProvider>
+        <StoreProvider>{children}</StoreProvider>
       </body>
     </html>
   );

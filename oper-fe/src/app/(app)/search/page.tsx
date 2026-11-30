@@ -26,10 +26,8 @@ type AgentTurn = Extract<Turn, { role: "agent" }>;
 
 const STEPS = ["Memahami kebutuhan", "Memindai sekitar", "Menemukan bantuan terdekat", "Menghubungkan jalur", "Menyusun rekomendasi"];
 const STEP_DONE = STEPS.length;
-// Durasi animasi (ms). Pencarian sebenarnya instan; jeda ini supaya prosesnya terbaca.
 const T = { think: 700, scan: 1700, dropGap: 180, dropTail: 700, route: 1500 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-// Titik tempel sheet (pecahan tinggi layar). Tarik/ketuk melewati titik teratas → chat penuh.
 const SNAPS = [0.3, 0.52, 0.82];
 const MIN_SHEET = 0.2;
 const FULL_AT = 0.9;
@@ -40,7 +38,6 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 
 
 
-/** Teks kebutuhan = pesan pengguna terakhir sebelum giliran ke-i. */
 const needOf = (turns: Turn[], i: number) => {
   for (let j = i - 1; j >= 0; j--) {
     const t = turns[j];
@@ -49,7 +46,6 @@ const needOf = (turns: Turn[], i: number) => {
   return "";
 };
 
-/** Gabungkan kueri lanjutan ("yang antar jemput aja") dengan pencarian sebelumnya. */
 function refine(next: Filters, prev: Filters | null): Filters {
   if (!prev || next.category || next.areas.length) return next;
   return { ...prev, maxPrice: next.maxPrice ?? prev.maxPrice, unit: next.unit ?? prev.unit, pickup: next.pickup ?? prev.pickup, openNow: next.openNow || prev.openNow, isQuestion: next.isQuestion };
@@ -65,7 +61,6 @@ function AgentView() {
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<number | null>(null);
   const [gps, setGps] = useState<LatLng | null>(null);
-  // Tampilan: "full" = chat penuh (default, peta kecil di dalam chat); "sheet" = peta penuh + chat sebagai sheet.
   const [view, setView] = useState<"full" | "sheet">("full");
   const [sheet, setSheet] = useState(SNAPS[1]);
   const [dragging, setDragging] = useState(false);
@@ -121,7 +116,6 @@ function AgentView() {
       setView("sheet");
       setSheet(SNAPS[0]);
 
-      // 1. Memahami kebutuhan (AI → filter; jatuh ke parser aturan bila gagal)
       const t0 = Date.now();
       let filters = parseQuery(text);
       try {
@@ -133,17 +127,14 @@ function AgentView() {
       await sleep(Math.max(0, T.think - (Date.now() - t0)));
       patch(aid, { step: 1, filters });
 
-      // 2. Cari + urutkan dari yang terdekat (lokasi = MOCK, lihat serviceLocation)
       const top: Hit[] = searchServices(allServices, filters, area)
         .map((r) => {
           const loc = serviceLocation(r.service);
           return { service: r.service, loc, km: distanceKm(me, loc), n: 0 };
         })
-        // Preferensi pengguna: jasa yang disimpan (dan penjual yang sama) diutamakan seolah ±600/300 m lebih dekat
         .sort((a, b) => a.km - prefBoost(a.service) - (b.km - prefBoost(b.service)))
         .slice(0, MAX_HITS)
         .map((h, i) => ({ ...h, n: i + 1 }));
-      // Radar memindai → pin muncul satu per satu → jalur jalan tergambar
       await sleep(T.scan);
       patch(aid, { step: 2, hits: top });
       if (top.length) {
@@ -154,7 +145,6 @@ function AgentView() {
       patch(aid, { step: 4 });
       setSheet(SNAPS[1]);
 
-      // Agen menyusun rekomendasi (streaming, berkutipan [n] = nomor pin)
       try {
         const sources = top.map((h) => ({ ...publicSummary(h.service), n: h.n, id: h.service.id, distance_km: h.km, preferred: prefs.includes(h.service.id) }));
         const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, history, sources, place, model }) });
@@ -183,7 +173,6 @@ function AgentView() {
     [busy, turns, place, model, allServices, area, me, prefs, prefBoost],
   );
 
-  // Kiriman dari beranda: ?q= (search bar), ?cat= (ikon kategori), ?open=1
   useEffect(() => {
     const q = params.get("q");
     const cat = params.get("cat");
@@ -197,7 +186,6 @@ function AgentView() {
     }
   }, [params, send, router]);
 
-  /** Setelah pengguna mengonfirmasi penyedia lewat agen: buat pesanan yang dipantau sistem di halaman pesanan. */
   const confirmOrder = (h: Hit, convId: string, quoteId: string) => {
     const q = allConvs.find((c) => c.id === convId)?.quotes.find((x) => x.id === quoteId);
     const oid = placeOrder(h.service.id, { convId, price: q?.price ?? null, unit: q?.unit ?? null, accepted: true });
@@ -234,7 +222,6 @@ function AgentView() {
   const mapNeeded = !!latest;
   const sheetView = view === "sheet" && mapNeeded;
 
-  // Ukuran layar peta (untuk menghitung area yang tertutup sheet)
   useEffect(() => {
     if (!stage.current) return;
     const ro = new ResizeObserver(([e]) => setStageH(e.contentRect.height));
@@ -247,7 +234,6 @@ function AgentView() {
     setView("sheet");
     setSheet(SNAPS[1]);
   };
-  // Ketuk pegangan: naik satu tingkat; di tingkat teratas → chat penuh. Ketuk dua kali → langsung penuh.
   const stepUp = () => {
     const next = SNAPS.find((x) => x > sheet + 0.02);
     if (next) setSheet(next);
@@ -292,7 +278,6 @@ function AgentView() {
       {status}
     </span>
   );
-  // Peta kecil di dalam chat (tampilan chat penuh); tombolnya membuka kembali peta penuh
   const miniMap = mapNeeded && (
     <div className="mini-map">
       <ResultsMap {...mapProps} />

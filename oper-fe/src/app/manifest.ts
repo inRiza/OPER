@@ -6,11 +6,11 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Oper",
     short_name: "Oper",
     description: "Cari jasa di sekitarmu, bandingkan, dan chat penyedianya.",
-    start_url: "/?source=pwa",
+    start_url: "/beranda?source=pwa",
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    theme_color: "#FFFFFF",
+    theme_color: "#048A24",
     background_color: "#F6F6F6",
     icons: [
       { src: "/brand/oper-mark.svg", sizes: "any", type: "image/svg+xml" },

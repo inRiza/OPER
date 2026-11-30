@@ -41,11 +41,7 @@ export function Ticker({ value, format = rupiah }: { value: number; format?: (n:
   }, [value, reduce]);
   return <span className="tabular">{format(shown)}</span>;
 }
-
-/** Judul tampil tanpa panah; rute ditulis dengan garis sambung. */
 export const cleanTitle = (t: string) => t.replace(/\s*(→|->)\s*/g, " – ");
-
-/** Baris info pendek tanpa titik tengah: item dipisah jarak + garis tegak tipis. */
 export function Meta({ items, className = "" }: { items: React.ReactNode[]; className?: string }) {
   const list = items.filter((x) => x !== null && x !== undefined && x !== false && x !== "");
   return (
@@ -56,12 +52,9 @@ export function Meta({ items, className = "" }: { items: React.ReactNode[]; clas
     </span>
   );
 }
-
-/** true setelah halaman tampil di browser. Dipakai untuk hal yang bergantung jam (buka/tutup) agar tidak beda dengan hasil prerender. */
 const noop = () => () => {};
 export const useMounted = () => useSyncExternalStore(noop, () => true, () => false);
 
-/** Tombol kembali yang sama di semua halaman: ikon + teks "Kembali". */
 export function BackLink({ href }: { href?: string }) {
   const router = useRouter();
   if (href)
@@ -71,7 +64,7 @@ export function BackLink({ href }: { href?: string }) {
       </Link>
     );
   return (
-    <button type="button" className="back-link" onClick={() => (window.history.length > 1 ? router.back() : router.push("/"))}>
+    <button type="button" className="back-link" onClick={() => (window.history.length > 1 ? router.back() : router.push("/beranda"))}>
       <ArrowLeft size={16} /> Kembali
     </button>
   );

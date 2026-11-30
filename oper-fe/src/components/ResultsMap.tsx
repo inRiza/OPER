@@ -6,14 +6,10 @@ import type * as Leaflet from "leaflet";
 import type { LatLng } from "@oper/be/domain";
 
 export type Pin = { n: number; id: string; lat: number; lng: number; title: string };
-/** idle: hanya lokasi pengguna · scan: radar memindai sekitar · found: pin muncul satu per satu */
 export type MapPhase = "idle" | "scan" | "found";
-/** Pelacakan penyedia yang sedang menuju pengguna (jalur + posisi saat ini). */
 export type Track = { path: [number, number][]; pos: LatLng; label: string; arrived: boolean };
 
-// Tile OSM standar; dibuat netral (abu-abu / gelap) lewat filter CSS di .map-box.
 const TILE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-// Rute jalan dari server demo OSRM (gratis, untuk prototipe). Gagal → garis lurus.
 const OSRM = "https://router.project-osrm.org/route/v1/driving";
 const ROUTES_MAX = 3;
 const DROP_GAP = 180;
@@ -40,8 +36,6 @@ export async function roadPath(a: LatLng, b: LatLng): Promise<[number, number][]
     return null;
   }
 }
-
-/** Gambar garis seolah sedang ditarik dari titik awal ke tujuan. */
 function animateDraw(line: Leaflet.Polyline, ms: number, delay: number) {
   const el = line.getElement() as SVGPathElement | undefined;
   if (!el || typeof el.getTotalLength !== "function") return;
@@ -65,7 +59,6 @@ type Props = {
   active: number | null;
   onPick: (n: number) => void;
   dark: boolean;
-  /** Tinggi area bawah yang tertutup sheet (px). Pin & pusat peta digeser ke area yang terlihat. */
   inset?: number;
   track?: Track | null;
   className?: string;
@@ -95,7 +88,6 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
 
   const pinKey = pins.map((p) => p.id).join(",");
   const pad = () => ({ paddingTopLeft: [PAD, TOP] as [number, number], paddingBottomRight: [PAD, insetRef.current + PAD] as [number, number], maxZoom: 16 });
-  /** Pusat peta supaya titik `ll` tampil di tengah area yang tidak tertutup sheet. */
   const centerFor = (m: Leaflet.Map, ll: LatLng, zoom: number) => m.unproject(m.project([ll.lat, ll.lng], zoom).add([0, insetRef.current / 2]), zoom);
 
   useEffect(() => {
@@ -122,11 +114,8 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
       map.current?.remove();
       map.current = null;
     };
-    // peta dibuat sekali; posisi diatur oleh effect di bawah
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Lokasi pengguna + radar saat memindai
   useEffect(() => {
     const lib = L.current;
     const m = map.current;
@@ -143,10 +132,8 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
     lib.marker([user.lat, user.lng], { icon: lib.divIcon({ className: "map-me", html: "<span></span>", iconSize: [18, 18] }), keyboard: false })
       .bindTooltip("Lokasimu", { direction: "top", offset: [0, -10] })
       .addTo(userLayer.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, phase, user]);
 
-  // Pin hasil: jatuh satu per satu saat pertama muncul, lalu peta menyesuaikan
   useEffect(() => {
     const lib = L.current;
     const m = map.current;
@@ -176,10 +163,8 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
         m.flyToBounds(bounds.current, { ...pad(), duration: 0.9 });
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, phase, pinKey, user, active]);
 
-  // Jalur jalan dari lokasi pengguna ke pin terdekat, digambar bergantian
   const tracking = !!track;
   useEffect(() => {
     const lib = L.current;
@@ -207,10 +192,8 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
     return () => {
       dead = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, routes, phase, pinKey, user, tracking]);
 
-  // Sorot jalur pin yang aktif
   useEffect(() => {
     lines.current.forEach((line, n) => {
       const el = line.getElement();
@@ -219,7 +202,6 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
     });
   }, [active, routes, pinKey]);
 
-  // Pelacakan: jalur penuh + penanda penyedia yang bergerak; peta mengikuti penyedia
   useEffect(() => {
     const lib = L.current;
     const m = map.current;
@@ -249,7 +231,6 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
     courier.current?.setTooltipContent(esc(track.label));
   }, [ready, track]);
 
-  // Sheet ditarik → sesuaikan ulang ke area peta yang masih terlihat
   useEffect(() => {
     if (!ready) return;
     const t = setTimeout(() => {
@@ -260,12 +241,10 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
       else m.panTo(centerFor(m, user, m.getZoom()), { duration: 0.35 });
     }, 180);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, inset]);
 
   useEffect(() => {
     if (!ready || !box.current) return;
-    // Area peta berubah ukuran (dibuka/dilipat) → sesuaikan ulang setelah animasi berhenti
     let t: ReturnType<typeof setTimeout> | undefined;
     const ro = new ResizeObserver(() => {
       map.current?.invalidateSize();
@@ -283,7 +262,6 @@ export function ResultsMap({ user, pins, phase, routes, active, onPick, dark, in
       ro.disconnect();
       clearTimeout(t);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
   return <div ref={box} data-dark={dark || undefined} className={`map-box ${className}`} role="region" aria-label="Peta" />;

@@ -2,18 +2,6 @@ import { areaShort, catLabel, isOpenAt, kmText, rupiah, scheduleText } from "@op
 import { ai, aiEnabled } from "./llm";
 import type { ModelId } from "./models";
 import type { Source } from "./rules";
-
-/**
- * Agen Cari: chat yang menerima kebutuhan bebas, lalu (di sisi klien) mencari jasa,
- * mengurutkan dari yang terdekat, dan menampilkannya di peta. Modul ini hanya menulis
- * jawabannya. Pencarian & jarak sudah dihitung sebelum sampai ke sini.
- *
- * Catatan MOCK (prototipe):
- * - Data penyedia adalah data simulasi (seed), bukan penyedia sungguhan.
- * - Lokasi penyedia adalah titik perkiraan di area utamanya, bukan alamat.
- * - Lokasi pengguna = GPS jika diizinkan, selain itu titik tengah area yang dipilih.
- * Prompt di bawah menyesuaikan diri dengan keterbatasan ini.
- */
 export const FINDER_SYSTEM = `Kamu adalah "Agen Cari" di Oper, aplikasi untuk menemukan jasa sehari-hari di sekitar kampus dan permukiman sekitarnya (laundry, angkut/pindahan, jastip, tebengan, servis HP/laptop, tukang, les, print & jilid, jahit, bersih-bersih).
 
 Tugasmu: membantu pengguna menemukan penyedia jasa TERDEKAT yang cocok dengan kebutuhannya, dari daftar hasil pencarian yang diberikan sistem.
@@ -69,8 +57,6 @@ function describe(s: FinderSource) {
     median_balas_menit: s.reply_median_min,
   });
 }
-
-/** Jawaban tanpa LLM (mode aturan / LLM gagal). Mengikuti struktur yang sama dengan prompt. */
 export function finderRuleAnswer(message: string, sources: FinderSource[], place: string): string {
   if (/\b(joki|titip absen|obat keras|jual akun)\b/i.test(message)) return "Maaf, permintaan itu tidak bisa dibantu di Oper.";
   if (!sources.length) return `Belum ada jasa yang cocok di sekitar ${place}. Coba hapus salah satu syarat atau perluas area, atau posting kebutuhanmu supaya penyedia sekitar yang menawarkan.`;
