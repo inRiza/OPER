@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Home, MessageCircle, Moon, Newspaper, Plus, Search, Store, Sun, User } from "lucide-react";
+import { Home, MessageCircle, Moon, Newspaper, PanelLeftClose, PanelLeftOpen, Plus, Search, Store, Sun, User } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { Logo } from "./Logo";
 import { ModelPicker } from "./ModelPicker";
@@ -23,40 +23,44 @@ const active = (path: string, href: string) => (href === "/" ? path === "/" : pa
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const { unread, toastMsg, theme, set, role, persona } = useStore();
+  const { unread, toastMsg, theme, set, role, persona, navCollapsed } = useStore();
   const [fab, setFab] = useState(false);
-  const inChat = /^\/chat\/.+/.test(path);
+  const hideFab = /^\/(chat\/.+|s\/|search|need\/new|me\/services\/new|compare)/.test(path);
 
   return (
-    <div className="app-frame">
+    <div className="app-frame" data-nav={navCollapsed ? "collapsed" : undefined}>
       <aside className="sidebar" aria-label="Navigasi">
-        <Link href="/" className="px-3 pb-5 pt-1">
-          <Logo size={32} />
-        </Link>
+        <div className="side-block side-top">
+          <Link href="/" className="side-logo" aria-label="Oper, ke Beranda">
+            <Logo size={28} word={!navCollapsed} />
+          </Link>
+          <button className="side-toggle" onClick={() => set("navCollapsed", !navCollapsed)} aria-label={navCollapsed ? "Buka sidebar" : "Ciutkan sidebar"} aria-expanded={!navCollapsed} title={navCollapsed ? "Buka sidebar" : "Ciutkan sidebar"}>
+            {navCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+        </div>
         {LINKS.map((l) => {
           const I = l.icon;
           return (
-            <Link key={l.href} href={l.href} className="side-link" aria-current={active(path, l.href) ? "page" : undefined}>
-              <I size={19} strokeWidth={active(path, l.href) ? 2.3 : 1.9} />
-              {l.label}
+            <Link key={l.href} href={l.href} className="side-link" aria-current={active(path, l.href) ? "page" : undefined} title={navCollapsed ? l.label : undefined} aria-label={l.label}>
+              <I size={18} strokeWidth={active(path, l.href) ? 2 : 1.75} />
+              <span className="side-label">{l.label}</span>
               {l.href === "/chat" && unread > 0 && <span className="tab-badge">{unread}</span>}
             </Link>
           );
         })}
-        <div className="mt-4 grid gap-2 px-1">
-          <Link href="/need/new" className="cta cta-sm !w-full">
-            <span className="cta-shine" aria-hidden="true" />
-            <Plus size={17} />
-            <span>Posting kebutuhan</span>
+        <div className="side-block mt-6 grid gap-2">
+          <Link href="/need/new" className="cta cta-sm !w-full" title="Posting kebutuhan" aria-label="Posting kebutuhan">
+            <Plus size={16} />
+            <span className="side-label">Posting kebutuhan</span>
           </Link>
-          <Link href="/me/services/new" className="btn btn-block">
-            <Store size={16} /> Tawarkan jasa
+          <Link href="/me/services/new" className="btn btn-block" title="Tawarkan jasa" aria-label="Tawarkan jasa">
+            <Store size={16} /> <span className="side-label">Tawarkan jasa</span>
           </Link>
         </div>
-        <div className="mt-auto panel p-3 text-[12px]">
+        <div className="side-block side-me mt-auto panel p-3 text-sm">
           <div className="label mb-1">Masuk sebagai</div>
-          <b className="text-[13.5px]">{persona.name}</b>
-          <div className="muted">{role === "requester" ? "Peminta jasa" : "Penyedia jasa"} · demo</div>
+          <b className="text-base block">{persona.name}</b>
+          <div className="muted">{role === "requester" ? "Peminta jasa" : "Penyedia jasa"} (demo)</div>
         </div>
       </aside>
 
@@ -66,12 +70,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Link href="/" className="brand-mobile shrink-0">
               <Logo size={28} />
             </Link>
-            <div className="hidden lg:block text-[13px] muted">
-              {role === "requester" ? "Cari jasa di sekitarmu, atau posting kebutuhan." : "Lihat kebutuhan di sekitarmu dan tawarkan bantuan."}
-            </div>
-            <div className="flex items-center gap-2">
+            <div className="top-actions">
               <ModelPicker />
-              <button className="icon-btn" aria-label={theme === "dark" ? "Mode terang" : "Mode gelap"} onClick={() => set("theme", theme === "dark" ? "light" : "dark")}>
+              <button className="icon-btn top-ctl" aria-label={theme === "dark" ? "Mode terang" : "Mode gelap"} onClick={() => set("theme", theme === "dark" ? "light" : "dark")}>
                 {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
               </button>
             </div>
@@ -86,7 +87,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           const on = active(path, l.href);
           return (
             <Link key={l.href} href={l.href} aria-current={on ? "page" : undefined}>
-              <I size={21} strokeWidth={on ? 2.3 : 1.8} />
+              <I size={20} strokeWidth={on ? 2 : 1.75} />
               {l.label}
               {l.href === "/chat" && unread > 0 && <span className="tab-badge">{unread}</span>}
             </Link>
@@ -94,7 +95,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      {!inChat && (
+      {!hideFab && (
         <>
           <AnimatePresence>
             {fab && (
@@ -115,7 +116,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             )}
           </AnimatePresence>
           <button className="fab" aria-label="Buat" aria-expanded={fab} onClick={() => setFab((v) => !v)}>
-            <Plus size={26} strokeWidth={2.4} />
+            <Plus size={24} strokeWidth={2} />
           </button>
         </>
       )}
