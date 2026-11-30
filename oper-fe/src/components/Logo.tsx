@@ -1,9 +1,9 @@
 export function Mark({ size = 28, live = false }: { size?: number; live?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className={`oper-mark${live ? " is-live" : ""}`}>
-      <rect width="32" height="32" rx="8" fill="#048A24" />
-      <path className="oper-half-a" d="M15 9.6a6.6 6.6 0 0 0 0 13.2" fill="none" stroke="#FFFFFF" strokeWidth="4.4" strokeLinecap="round" />
-      <path className="oper-half-b" d="M17.4 7.2a6.6 6.6 0 0 1 0 13.2" fill="none" stroke="#ADF07E" strokeWidth="4.4" strokeLinecap="round" />
+      <rect width="32" height="32" rx="8" fill="#3E6B4A" />
+      <path className="oper-half-a" d="M15 9.6a6.6 6.6 0 0 0 0 13.2" fill="none" stroke="#FAFAF6" strokeWidth="4.4" strokeLinecap="round" />
+      <path className="oper-half-b" d="M17.4 7.2a6.6 6.6 0 0 1 0 13.2" fill="none" stroke="#CAD43A" strokeWidth="4.4" strokeLinecap="round" />
     </svg>
   );
 }
