@@ -128,7 +128,7 @@ sequenceDiagram
 - Rangkuman agen hanya memakai kartu penawaran yang benar-benar masuk. Saran: yang bisa paling cepat (hari ini), lalu total paling hemat.
 - Setelah memilih, penawaran penyedia lain otomatis `declined` dan mereka menerima pesan penutup yang sopan.
 - **Prototipe:** balasan penyedia disimulasikan dari data jasanya (`oper-fe/src/lib/sim.ts`): urutan 1 cepat & bisa hari ini, urutan 2 hari ini lebih malam (atau besok bila sedang tutup), urutan 3 hari ini penuh → besok. Tarif = paket termurah × jumlah (default 3 kg untuk satuan kg) + Rp5.000 bila jemput tidak disebut. Ditandai 🧪.
-- **Versi nyata (P1):** pesan dikirim lewat Realtime/push ke penyedia; agen menunggu maks. 30 menit, lalu merangkum yang sudah membalas dan menandai sisanya "belum membalas".
+- **Versi nyata (P1):** pesan dikirim lewat chat (polling/SSE) + push ke penyedia; agen menunggu maks. 30 menit, lalu merangkum yang sudah membalas dan menandai sisanya "belum membalas".
 
 **Setelah konfirmasi: pelacakan di peta**
 - Bila penyedia **datang ke pengguna** (jasa antar-jemput, jastip, angkut, tebengan), peta beralih ke mode lacak: jalur jalan dari penyedia ke pengguna tergambar, penanda penyedia bergerak di jalur itu, dan label di peta menunjukkan sisa waktu.
@@ -146,7 +146,7 @@ sequenceDiagram
   participant UI as Panel Tanya AI
   participant API as /api/assistant (stream)
   participant LLM as OpenAI (tool calling)
-  participant DB as Supabase
+  participant DB as Neon
 
   U->>UI: "Mana yang paling cocok kalau butuh besok pagi dan mau antar jemput?"
   UI->>API: {question, context: {query, filters, result_ids[0..10]}, thread_id?}
@@ -180,7 +180,7 @@ sequenceDiagram
 sequenceDiagram
   actor R as Peminta
   participant App as Oper
-  participant DB as Supabase (Realtime)
+  participant DB as Neon (polling chat)
   actor P as Penyedia
 
   R->>App: Profil jasa → "Chat"
@@ -193,10 +193,10 @@ sequenceDiagram
     R->>App: Kirim kartu
   end
   App->>DB: insert messages
-  DB-->>P: Realtime + push: "Pesan baru dari Sari"
+  DB-->>P: polling 1,5 dtk + push: "Pesan baru dari Sari"
   P->>App: Balas / kirim Kartu penawaran {Rp120.000, Sabtu 08.30, "termasuk 1 helper"}
   App->>DB: insert messages(type=quote) + quotes(status=sent)
-  DB-->>R: Realtime
+  DB-->>R: polling 1,5 dtk
   alt Terima
     R->>App: Terima penawaran
     App->>DB: quotes.accepted · insert jobs(status=agreed, agreed_at)
@@ -257,7 +257,7 @@ sequenceDiagram
 sequenceDiagram
   actor R as Peminta
   participant App as Oper
-  participant DB as Supabase
+  participant DB as Neon
   actor P1 as Penyedia cocok (dikabari)
   actor P2 as Penyedia lain (menelusuri papan)
 
