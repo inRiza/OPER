@@ -27,6 +27,18 @@ Providers can also draft a profile from a short description, then review and edi
 
 Search, service profiles, need cards, and the order flow can be tried with simulated data. Provider replies, phone verification, track records, and trip tracking use demo data or behavior. Changes are saved in the browser. Shared storage, verified accounts, and cross-device chat are planned. Payment happens outside Oper.
 
+## Toward the final (in progress)
+
+We are building toward the STACK 2026 final submission on 18 December 2026. None of the items below are claimed as done until they appear in the prototype status above.
+
+- Shared Neon Postgres database and Auth.js accounts, so a requester and a provider on two devices can complete a real exchange.
+- Atomic offer acceptance (one job per need), contact details revealed to both sides only after an offer is accepted, and server-checked job states.
+- An end-to-end provider side: incoming requests, accept or decline orders, job dashboard, managing services, payment records and replies to reviews.
+- An offer comparison report built from provider replies, payment recorded directly or through a payment-gateway sandbox, and reviews from confirmed jobs.
+- Automated tests in CI and user testing with real providers and requesters.
+
+Product spec: [docs/prd-oper-1.0.md](docs/prd-oper-1.0.md) (Indonesian) · Tickets: [docs/tickets/](docs/tickets/README.md)
+
 ## Run the demo
 
 The production build is available at [https://operin.vercel.app](https://operin.vercel.app) with nothing to install. Demo accounts use the password `oper2026`. To run it on your own machine, use **Node.js 22** and **npm** from the repository root.

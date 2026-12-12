@@ -26,4 +26,8 @@ An accepted offer card records the agreement in the chat. The demo status contro
 
 Providers can describe their service in everyday language. Oper prepares a draft title, packages, rates, area, and schedule to review and edit before the profile is published in the local catalog.
 
+## Provider side: current gaps and the final plan
+
+In the current prototype, providers reach requesters only through the **Sekitar** board. Questions and orders sent to a provider's own service do not reach a provider account, orders are accepted automatically, and payment happens outside Oper. For the final we are adding an incoming inbox, accept or decline for orders, a job dashboard, service editing and pausing, payment records and replies to reviews. See the [PRD](prd-oper-1.0.md#m14-dasbor-dan-inbox-penyedia) and [tickets](tickets/README.md). These are planned until they are listed as working in the README.
+
 All examples in the [gallery](SCREENSHOTS.md) use simulated data. See the [architecture](ARCHITECTURE.md) for where the data comes from and how search works.
