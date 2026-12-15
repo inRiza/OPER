@@ -24,6 +24,11 @@ Prinsip yang berlaku di semua tiket FE:
 | FE-13 | `/status` + hasil eval | Rusmin | 3 j | Should | Kam 17 | ☐ |
 | FE-14 | Pengalih akun demo | Hasri | 1 j | Could | – | ☐ |
 | FE-15 | `SimulatedBadge` konsisten | Hasri | 1 j | Must | Sel 15 | ☐ |
+| FE-16 | Telusuri manual jadi default di `/search` | Adhimas | 2 j | Must | Sel 15 | ◐ |
+| FE-17 | Panel pekerjaan: bayar → kerjakan → konfirmasi | Adhimas | 2 j | Must | Sel 15 | ◐ |
+| FE-18 | Profil penyedia ala Instagram `/p/[id]` | Adhimas | 3 j | Should | Rab 16 | ◐ |
+| FE-19 | Agenda: tugas/jadwal/log penyedia, rencana peminta | Adhimas | 4 j | Should | Rab 16 | ◐ |
+| FE-20 | Landing & tema bersih: hero peta + HP demo, foto kategori | Adhimas | 4 j | Should | Rab 16 | ◐ |
 
 ---
 
@@ -181,3 +186,60 @@ Prinsip yang berlaku di semua tiket FE:
 
 **Selesai jika**
 - [ ] Setiap bagian yang disebut "simulasi" di README punya badge di app.
+
+### FE-16 · Telusuri manual jadi default di `/search`
+
+Dari uji internal 13 Des: pencarian terlalu didorong ke agen. Agen = bantuan tambahan.
+
+- Segmented **Telusuri | Agen Cari** di atas `/search`. Default Telusuri; `?q=` dari beranda tetap membuka agen.
+- Telusuri: kotak kata kunci, chip kategori, area (default area pengguna + tetangga), harga maks, buka sekarang, antar-jemput, urutan *Terdekat / Termurah / Rating*. Hasil instan (pakai `searchServices` + filter), tanpa langkah agen.
+- State kosong mengarah ke "Posting kebutuhan" dan "Tanya Agen Cari".
+
+**Selesai jika**
+- [ ] Pengguna bisa menemukan jasa tanpa mengetik kalimat dan tanpa menunggu agen.
+- [ ] Setiap filter mengubah hasil seketika; jumlah hasil terlihat.
+
+### FE-17 · Panel pekerjaan: bayar → kerjakan → konfirmasi
+
+Dari uji internal 13 Des: setelah penawaran diterima, tidak jelas sudah bayar atau belum dan kapan selesai.
+
+- Panel di atas chat setelah `agreed`: langkah **Disepakati → Dibayar → Dikerjakan → Selesai → Dikonfirmasi** + baris status pembayaran.
+- Satu tombol aksi berikutnya per peran. Peminta: *Bayar langsung (tandai sudah bayar)* atau *Bayar lewat Oper* (badge Sandbox), lalu *Konfirmasi selesai & beri ulasan* (★1–5 + tag + komentar). Penyedia: *Konfirmasi uang diterima*, *Mulai kerjakan*, *Tandai selesai*.
+- Setiap langkah juga menulis pesan sistem di chat.
+
+**Selesai jika**
+- [ ] Dari layar chat saja, kedua pihak tahu status bayar dan langkah berikutnya.
+- [ ] Ulasan hanya bisa dikirim setelah pekerjaan selesai, satu per job, dan muncul di profil penyedia.
+
+### FE-18 · Profil penyedia ala Instagram `/p/[id]`
+
+Dari uji internal 13 Des: jasa ini berbasis kepercayaan; peminta ingin melihat riwayat dan foto hasil kerja sebelum menerima.
+
+- Header: avatar, nama, verifikasi, angka (job selesai, rating, % rekomendasi), waktu balas, bergabung.
+- Tab **Hasil kerja** (grid 3 kolom, tiap tile ada keterangan + kategori; seed = contoh 🧪), **Ulasan**, **Layanan**.
+- Tautan "Lihat profil & ulasan" di kartu penawaran yang belum diputuskan, kepala chat, dan halaman layanan.
+
+**Selesai jika**
+- [ ] Dari kartu penawaran, peminta bisa membuka profil dan kembali ke chat dalam dua ketukan.
+- [ ] Ulasan baru dari FE-17 langsung tampil di profil.
+
+### FE-19 · Agenda `/agenda`
+
+Dari uji internal 15 Des: penjual perlu melihat log, tugas, dan jadwalnya; pembeli perlu bisa merencanakan kebutuhan.
+
+- Penyedia: tab Tugas, Jadwal (strip 7 hari, jam buka, pekerjaan dari kartu penawaran), Log aktivitas; ringkasan pendapatan, selesai, rating.
+- Peminta: Rencana dengan tanggal, jam, budget, catatan, ulang mingguan; tombol Cari penyedia dan Posting kebutuhan dari tiap rencana; contoh rencana.
+
+**Selesai jika**
+- [ ] Penawaran "Besok 08.30" yang diterima muncul di jadwal penyedia pada hari dan jam yang benar.
+- [ ] Rencana mingguan muncul di setiap minggu sesudah tanggal mulainya.
+- [ ] Tugas penyedia berubah mengikuti status pekerjaan di chat.
+
+### FE-20 · Landing dan tema bersih
+
+- Satu huruf Plus Jakarta Sans, token warna baru, tanpa efek kertas/selotip/stempel di seluruh aplikasi.
+- Hero: peta OSM diredam + pin tarif berfoto, HP demo layar Cari (data seed), kolom cari ke demo. Bagian kategori dengan foto Unsplash.
+
+**Selesai jika**
+- [ ] Hero rapi di 375 px dan 1366 px, isi layar HP tidak terpotong.
+- [ ] Peta tetap tampil tanpa API key.

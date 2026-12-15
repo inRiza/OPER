@@ -54,6 +54,9 @@ Skor semifinal **89,4/100** (Problem 4 · Solution 5 · Technical 4,5 · Executi
 | Review | Terpenuhi?/rekomendasi? di state lokal | ★1–5 + tag + komentar, balasan penyedia, masuk profil dan ranking | Trust dari job terkonfirmasi (proposal) |
 | Bukti mutu | Tidak ada tes | Vitest + CI, skenario 10 kategori, eval agen, halaman status & eval | Technical Quality 15%, Validation 10% [G] |
 | Validasi | Rencana | **Uji provider (≥5) dan peminta (target 15)** dengan hasil apa adanya | Juri 2 |
+| Setelah sepakat | Chat berhenti di "Disepakati"; tidak jelas sudah bayar atau belum, kapan selesai | **Panel pekerjaan di atas chat**: langkah Disepakati → Dibayar → Dikerjakan → Selesai → Dikonfirmasi, satu tombol aksi berikutnya untuk pihak yang berhak | Uji internal 13 Des (Bimo) |
+| Kepercayaan sebelum menerima | Hanya angka "n selesai" | **Profil penyedia**: galeri hasil kerja ala Instagram, riwayat job terkonfirmasi, rating + ulasan; bisa dibuka dari kartu penawaran | Uji internal 13 Des (Bimo) |
+| Cara mencari | Agen Cari jadi pintu utama | **Telusuri manual jadi default** (kata kunci + filter kategori, area, harga, buka, antar-jemput, urutan). Agen Cari jadi bantuan tambahan | Uji internal 13 Des (Bimo) |
 
 **Scope kategori tidak dipersempit.** Kebutuhan mahasiswa memang acak, jadi semua kategori di database tetap tersedia
 dan bisa didemokan. Kritik Juri 2 ("everyday services terlalu lebar") dijawab di cerita: Oper menyelesaikan **satu pola
@@ -100,6 +103,14 @@ Tiga masalah yang dijawab, dipetakan ke hasil Case 2 [G]:
 | Penyedia tersebar, peminta tidak tahu harus ke siapa | *Easier access* | Direktori + pencarian bahasa sehari-hari + papan Sekitar |
 | Jawaban tidak seragam, sulit dibandingkan, harus bertanya ulang | *Faster responses* | Tanya ≤3 sekaligus + Laporan Perbandingan |
 | Kesepakatan dan pembayaran tidak tercatat, rawan salah paham | *Fewer errors* | Kartu penawaran, penerimaan atomik, status job, catatan pembayaran, review |
+
+### Masukan uji internal 13 Des 2026
+
+Dari uji coba alur oleh tim (Bimo) [D, n=1, internal]:
+
+1. **Setelah penyedia setuju, kelanjutannya tidak terlihat.** Tidak ada konfirmasi sudah bayar atau belum, dan menandai pekerjaan selesai kurang menonjol. → Panel pekerjaan (M8, M10) dengan langkah pembayaran eksplisit dan tombol aksi berikutnya yang besar.
+2. **Jasa seperti ini berbasis kepercayaan.** Sebelum menerima, peminta ingin melihat riwayat dan profil orangnya, idealnya halaman seperti Instagram yang menampilkan foto hasil kerja. → M16 Profil penyedia.
+3. **Pencarian terlalu didorong ke perbandingan oleh agen.** Agen sebaiknya layanan tambahan; cari manual tetap perlu. → M3: Telusuri manual sebagai default, Agen Cari sebagai mode kedua.
 
 ### Batas demo
 
@@ -304,6 +315,8 @@ Status per modul: [J] / [J🧪] / Bangun (tiket) / Rencana. Prioritas tiket: **M
 
 ### M3. Pencarian dan Agen Cari
 
+- Bangun **FE-16 (Must):** `/search` punya dua mode, **Telusuri** (default) dan **Agen Cari**. Telusuri = kata kunci + filter kategori, area, harga maks, buka sekarang, antar-jemput + urutan *Terdekat / Termurah / Rating*, hasil langsung berupa kartu tanpa menunggu agen. Agen tetap satu ketukan, dan query dari beranda (`?q=`) tetap membuka agen.
+
 - [J] Query bahasa sehari-hari → filter (aturan atau OpenAI) → kartu + peta Leaflet → rekomendasi dengan rujukan bernomor ke kartu dan pin.
 - [J] Preferensi "Simpan" memengaruhi urutan; jarak perkiraan dari area pengguna atau GPS.
 - Bangun **BE-16 (Should):** sinyal kepercayaan dari job terkonfirmasi dan review (lihat [Skor pencarian](#skor-pencarian)).
@@ -338,6 +351,8 @@ Status per modul: [J] / [J🧪] / Bangun (tiket) / Rencana. Prioritas tiket: **M
 
 ### M8. Job dan status
 
+- Bangun **FE-17 (Must):** panel pekerjaan menempel di atas chat setelah `agreed`: lima langkah (Disepakati → Dibayar → Dikerjakan → Selesai → Dikonfirmasi), status pembayaran, dan **satu tombol aksi berikutnya** sesuai peran (peminta: Bayar / Konfirmasi & ulas; penyedia: Konfirmasi uang diterima / Mulai / Tandai selesai). Dari pesan sistem saja tidak cukup.
+
 - [J🧪] Status `agreed → in_progress → done` lewat tombol demo; konfirmasi + rekomendasi dari peminta.
 - Bangun **BE-10 (Must):** state machine di server dengan aktor yang sah dan timestamp per transisi (lihat [Status job](#status-job)); timeline di halaman chat.
 - Bangun **BE-12 (Must):** konfirmasi peminta nyata; otomatis `confirmed` 48 jam setelah `done` jika tidak ada laporan masalah.
@@ -371,6 +386,24 @@ Status per modul: [J] / [J🧪] / Bangun (tiket) / Rencana. Prioritas tiket: **M
 ### M14. Dasbor dan inbox penyedia
 
 - Bangun **BE-06 + FE-09 (Must / Should):** `/provider` berisi tab **Masuk** (pertanyaan, kebutuhan cocok, pesanan menunggu), **Berjalan** (job `agreed / in_progress / done`), **Selesai** (job `confirmed`, review); ringkasan pendapatan bulan ini (dibayar langsung + dilepas); status buka/tutup.
+
+### M16. Profil penyedia (kepercayaan)
+
+- Bangun **FE-18 (Should):** `/p/[id]` berisi ringkasan (rating, job terkonfirmasi, % rekomendasi, waktu balas, bergabung), **galeri hasil kerja** grid 3 kolom ala Instagram, tab **Ulasan** dan **Layanan**. Dibuka dari kartu penawaran ("Lihat profil & ulasan"), kepala chat, dan halaman layanan.
+- Galeri seed memakai foto contoh dari Unsplash 🧪 (ditautkan langsung, per kategori); penyedia nyata mengunggah foto sendiri (BE: `portfolio(id, provider_id, image_url, caption, job_id?)`, Rencana unggah setelah lomba jika waktu habis).
+- Ulasan hanya dari job `confirmed` (BE-15); ulasan seed diberi label contoh.
+
+### M17. Agenda: tugas & jadwal penyedia, rencana peminta
+
+- Bangun **FE-19 (Should):** `/agenda` di navigasi utama, isinya mengikuti peran.
+  - **Penyedia:** tab **Tugas** (kirim penawaran, konfirmasi uang diterima, mulai kerjakan, tandai selesai, menunggu konfirmasi), **Jadwal** (strip 7 hari + jam buka dari layanan + pekerjaan yang waktunya dibaca dari kartu penawaran, mis. "Besok 08.30"), **Log** (riwayat chat masuk, penawaran, pembayaran, selesai, ulasan). Ringkasan pendapatan bulan ini, jumlah selesai, rating. Pesanan contoh 🧪 mengisi jadwal kosong.
+  - **Peminta:** **Rencana**: catat kebutuhan dengan tanggal, jam, budget, catatan, bisa berulang tiap minggu; dari tiap rencana langsung "Cari penyedia" atau "Posting kebutuhan" (teks terisi). Pekerjaan yang sudah disepakati ikut tampil di strip minggu. Contoh rencana siap pakai (laundry mingguan, pindahan akhir bulan, dst).
+  - Disimpan di klien untuk demo; Rencana: tabel `plans` setelah lomba.
+
+### M18. Tampilan landing dan tema (uji internal 15 Des)
+
+- Bangun **FE-20 (Should):** tema lebih bersih dan bisa diterima semua umur: satu huruf (Plus Jakarta Sans), garis tipis, sudut membulat, tanpa efek kertas/selotip/stempel. Hijau Oper tetap jadi warna utama.
+- Hero landing: peta OpenStreetMap yang diredam sebagai latar dengan pin tarif berfoto, HP demo berisi layar Cari dengan data seed, kolom cari yang langsung masuk demo. Kategori memakai foto contoh Unsplash.
 
 ### M15. Halaman status dan evaluasi
 
@@ -614,13 +647,15 @@ Bahasa UI: **Indonesia** (pengguna nyata). Deck, pitch, dan Q&A: **Inggris** [G]
 | `/` | Landing: peta lapangan, demo HP, alur | Publik | [J] |
 | `/masuk` | Login, daftar, akun demo | Publik | [J] → Bangun BE-03 |
 | `/beranda` | Katalog terdekat, kategori, populer, promo papan Sekitar | Peminta | [J] |
-| `/search` | Agen Cari: peta, kartu, rekomendasi bernomor, tanya ≤3 | Peminta | [J] |
+| `/search` | **Telusuri** (default, filter manual) + Agen Cari: peta, kartu, rekomendasi bernomor, tanya ≤3 | Peminta | [J] + FE-16 |
 | `/compare/[id]` | Laporan Perbandingan | Peminta | Bangun FE-08 |
 | `/s/[id]` | Profil layanan, paket, jadwal, area, **rating & review** | Semua | [J] + BE-15 |
 | `/need/new` | Posting kebutuhan | Peminta | [J] |
 | `/feed` | Papan Sekitar | Penyedia (juga peminta) | [J🧪] → BE-05 |
 | `/chat`, `/chat/[id]` | Inbox, chat, kartu kebutuhan/penawaran, timeline job, pembayaran, review | Partisipan | [J🧪] → BE-06 … BE-12 |
 | `/order/[id]` | Status pesanan, rute | Partisipan | [J🧪] → BE-11 |
+| `/p/[id]` | Profil penyedia: galeri hasil kerja, ulasan, layanan | Semua | Bangun FE-18 |
+| `/agenda` | Penyedia: tugas, jadwal, log. Peminta: rencana | Akun | Bangun FE-19 |
 | `/provider` | Dasbor penyedia: Masuk / Berjalan / Selesai, pendapatan, buka/tutup | Penyedia | Bangun FE-09 |
 | `/me`, `/me/services/new`, `/me/services/[id]` | Profil, peran, layanan (buat/edit/jeda) | Login | [J] + FE-10 |
 | `/status` | Status fitur + hasil eval | Publik | [J] + FE-13 |

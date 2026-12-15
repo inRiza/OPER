@@ -14,7 +14,11 @@ export type JobStatus = "agreed" | "in_progress" | "done" | "cancelled";
 
 export type Quote = { id: string; price: number | null; unit: string | null; when: string | null; note: string | null; status: QuoteStatus; from: "me" | "them"; at: number };
 export type Msg = { id: string; from: "me" | "them" | "system"; kind: "text" | "need_card" | "quote" | "system"; text?: string; card?: NeedCard; quoteId?: string; at: number };
-export type Job = { status: JobStatus; agreedAt: number; startedAt?: number; doneAt?: number; cancelledAt?: number };
+export type PayMethod = "direct" | "oper";
+export type PayStatus = "marked_paid" | "received" | "held" | "released";
+export type Payment = { method: PayMethod; status: PayStatus; amount: number | null; at: number };
+export type Review = { id: string; providerId: string; by: string; stars: number; tags: string[]; comment: string; at: number; category?: string };
+export type Job = { status: JobStatus; agreedAt: number; startedAt?: number; doneAt?: number; cancelledAt?: number; confirmedAt?: number; pay?: Payment; review?: Review };
 export type Conversation = {
   id: string;
   serviceId: string | null;
@@ -31,6 +35,8 @@ export type Conversation = {
 };
 
 export type User = { name: string; email: string; role: Role; demo: boolean };
+/** Rencana peminta: kebutuhan yang dijadwalkan sebelum mencari penyedia. */
+export type Plan = { id: string; title: string; category: string | null; date: string; time: string | null; budget: number | null; note: string | null; weekly: boolean; done: boolean; at: number };
 
 type State = {
   user: User | null;
@@ -45,6 +51,8 @@ type State = {
   prefs: string[];
   orders: Order[];
   offeredNeeds: string[];
+  reviews: Review[];
+  plans: Plan[];
 };
 
 const PERSONA: Record<Role, { name: string; providerId: string | null; area: AreaCode }> = {
@@ -56,7 +64,7 @@ const KEY = "oper:v1";
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function initial(): State {
-  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [] };
+  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [], reviews: [], plans: [] };
 }
 
 type Ctx = ReturnType<typeof useOperState>;
@@ -165,8 +173,16 @@ function useOperState() {
         const job: Job = { ...c.job, status: to, ...(to === "in_progress" ? { startedAt: now } : to === "done" ? { doneAt: now } : to === "cancelled" ? { cancelledAt: now } : {}) };
         return { ...c, job, messages: [...c.messages, { id: uid(), from: "system", kind: "system", text: `Status pekerjaan: ${label}.`, at: now }], lastAt: now };
       });
+      const c = s.convs.find((x) => x.id === convId);
+      if (c?.myRole === "provider" && to === "done") {
+        later(2200, () => {
+          const r: Review = { id: uid(), providerId: "me", by: c.otherName, stars: 5, tags: ["Tepat waktu", "Ramah"], comment: "Cepat dan rapi, makasih kak!", at: Date.now() };
+          patchConv(convId, (x) => (x.job ? { ...x, job: { ...x.job, confirmedAt: Date.now(), review: r, pay: x.job.pay?.method === "oper" ? { ...x.job.pay, status: "released", at: Date.now() } : x.job.pay }, feedback: { fulfilled: true, recommend: true }, messages: [...x.messages, { id: uid(), from: "system", kind: "system", text: `🧪 ${c.otherName} mengonfirmasi selesai dan memberi ulasan ★5.`, at: Date.now() }], lastAt: Date.now() } : x));
+          setS((cur) => ({ ...cur, reviews: [r, ...cur.reviews] }));
+        });
+      }
     },
-    [patchConv],
+    [patchConv, s.convs, later],
   );
 
   const simReply = useCallback(
@@ -236,9 +252,10 @@ function useOperState() {
       if (c?.myRole === "provider") later(2400, () => {
         decideQuote(convId, qid, true);
         later(600, () => pushMsg(convId, { from: "them", kind: "text", text: "Saya terima ya kak, makasih!" }));
+        later(2600, () => patchConv(convId, (x) => (x.job && !x.job.pay ? { ...x, job: { ...x.job, pay: { method: "direct", status: "marked_paid", amount: q.price, at: Date.now() } }, messages: [...x.messages, { id: uid(), from: "system", kind: "system", text: "🧪 Peminta menandai sudah bayar langsung. Cek dulu, lalu konfirmasi uang diterima.", at: Date.now() }], lastAt: Date.now() } : x)));
       });
     },
-    [sendQuote, s.convs, later, decideQuote, pushMsg],
+    [sendQuote, s.convs, later, decideQuote, pushMsg, patchConv],
   );
   const agentAsk = useCallback(
     (serviceIds: string[], text: string) => {
@@ -296,6 +313,54 @@ function useOperState() {
       }));
     },
     [decideQuote, simReply],
+  );
+
+  const sysMsg = (text: string): Msg => ({ id: uid(), from: "system", kind: "system", text, at: Date.now() });
+  const patchJob = useCallback(
+    (convId: string, fn: (j: Job) => Job, note?: string) =>
+      patchConv(convId, (c) => (c.job ? { ...c, job: fn(c.job), messages: note ? [...c.messages, sysMsg(note)] : c.messages, lastAt: Date.now() } : c)),
+    [patchConv],
+  );
+
+  const payJob = useCallback(
+    (convId: string, method: PayMethod) => {
+      const c = s.convs.find((x) => x.id === convId);
+      const amount = c?.quotes.find((q) => q.status === "accepted")?.price ?? null;
+      const pay: Payment = { method, status: method === "oper" ? "held" : "marked_paid", amount, at: Date.now() };
+      patchJob(convId, (j) => ({ ...j, pay }), method === "oper" ? "🧪 Sandbox: pembayaran lewat Oper berhasil. Dana DITAHAN sampai pekerjaan dikonfirmasi." : "Peminta menandai sudah bayar langsung ke penyedia. Menunggu penyedia konfirmasi uang diterima.");
+      if (c?.myRole === "requester" && method === "direct") {
+        later(1800, () => {
+          patchJob(convId, (j) => (j.pay ? { ...j, pay: { ...j.pay, status: "received", at: Date.now() } } : j), "Penyedia mengonfirmasi uang sudah diterima.");
+        });
+      }
+    },
+    [s.convs, patchJob, later],
+  );
+
+  const receivePay = useCallback(
+    (convId: string) => patchJob(convId, (j) => (j.pay ? { ...j, pay: { ...j.pay, status: "received", at: Date.now() } } : j), "Penyedia mengonfirmasi uang sudah diterima."),
+    [patchJob],
+  );
+
+  const confirmJob = useCallback(
+    (convId: string, r: Pick<Review, "stars" | "tags" | "comment">) => {
+      const c = s.convs.find((x) => x.id === convId);
+      if (!c) return;
+      const svc = allServices.find((x) => x.id === c.serviceId);
+      const review: Review = { ...r, id: uid(), providerId: c.otherProviderId ?? "me", by: PERSONA[s.role].name, at: Date.now(), category: svc?.category };
+      const now = Date.now();
+      patchConv(convId, (x) => {
+        if (!x.job) return x;
+        const pay = x.job.pay?.method === "oper" ? { ...x.job.pay, status: "released" as const, at: now } : x.job.pay;
+        const msgs = [sysMsg("Peminta mengonfirmasi pekerjaan selesai.")];
+        if (pay?.status === "released") msgs.push(sysMsg("🧪 Sandbox: dana dilepas ke penyedia."));
+        msgs.push(sysMsg(`Ulasan ★${r.stars} masuk ke profil penyedia.`));
+        return { ...x, job: { ...x.job, status: "done", confirmedAt: now, pay, review }, feedback: { fulfilled: true, recommend: r.stars >= 4 }, messages: [...x.messages, ...msgs], lastAt: now };
+      });
+      setS((cur) => ({ ...cur, reviews: [review, ...cur.reviews] }));
+      toast("Terima kasih! Ulasanmu sudah tampil di profil penyedia");
+    },
+    [s.convs, s.role, allServices, patchConv, toast],
   );
 
   const giveFeedback = useCallback((convId: string, fulfilled: boolean, recommend: boolean) => patchConv(convId, (c) => ({ ...c, feedback: { fulfilled, recommend } })), [patchConv]);
@@ -361,6 +426,16 @@ function useOperState() {
   }, []);
 
   const set = useCallback(<K extends keyof State>(k: K, v: State[K]) => setS((cur) => ({ ...cur, [k]: v })), []);
+
+  const addPlan = useCallback(
+    (p: Omit<Plan, "id" | "done" | "at">) => {
+      setS((cur) => ({ ...cur, plans: [...(cur.plans ?? []), { ...p, id: uid(), done: false, at: Date.now() }] }));
+      toast("Rencana disimpan");
+    },
+    [toast],
+  );
+  const togglePlan = useCallback((id: string) => setS((cur) => ({ ...cur, plans: (cur.plans ?? []).map((p) => (p.id === id ? { ...p, done: !p.done } : p)) })), []);
+  const removePlan = useCallback((id: string) => setS((cur) => ({ ...cur, plans: (cur.plans ?? []).filter((p) => p.id !== id) })), []);
 
   const togglePref = useCallback(
     (id: string) => {
@@ -430,8 +505,8 @@ function useOperState() {
   const unread = visibleConvs.reduce((a, c) => a + c.unread, 0);
 
   return {
-    ...s, ready, persona, allServices, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
-    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, postNeed, offerHelp, publishService, setView, reset,
+    ...s, plans: s.plans ?? [], ready, persona, allServices, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
+    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, publishService, setView, reset,
     providers: PROVIDERS,
   };
 }
