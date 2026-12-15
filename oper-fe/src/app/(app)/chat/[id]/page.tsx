@@ -4,22 +4,47 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, BadgeCheck, Check, ClipboardList, HandCoins, Info, ShieldAlert, ShieldCheck, Star, UserRound, Wallet } from "lucide-react";
+import { ArrowUp, BadgeCheck, Check, ClipboardList, Flag, HandCoins, Info, MessageCircle, ShieldAlert, ShieldCheck, Star, UserRound, Wallet } from "lucide-react";
 import { rupiah } from "@oper/be/domain";
-import { provider } from "@oper/be/seed";
+import { provider, type Service } from "@oper/be/seed";
 import type { NeedCard } from "@oper/agent/parse";
 import { parseNeed } from "@oper/agent/parse";
 import { NeedCardView } from "@/components/NeedCard";
 import { Avatar, BackLink, EngineChip, Field, Meta, Sheet, Unknown } from "@/components/ui";
+import { contactOpen, demoPhone, maskContacts } from "@/lib/contact";
 import { useStore, type Conversation, type PayMethod, type Quote } from "@/lib/store";
+
+/** Rambu keamanan berbasis aturan (bukan AI). Teks pihak lain hanya dibaca sebagai data. */
+function safetyFlags(text: string, agreed: boolean) {
+  const out: { reason: string; text: string }[] = [];
+  if (/transfer dulu|tf dulu|bayar di ?muka|no\.? ?rek|rekening|dp full|dp dulu/i.test(text))
+    out.push({ reason: "minta transfer di muka", text: "Hati-hati: jangan transfer penuh di muka sebelum ada kesepakatan di Oper." });
+  if (!agreed && /(lanjut|pindah|chat|hubungi|kontak)\s*(di|ke|via|lewat)?\s*(wa|whatsapp|telegram|ig|instagram|dm)\b/i.test(text))
+    out.push({ reason: "ajak pindah kanal sebelum sepakat", text: "Ajakan pindah ke aplikasi lain sebelum sepakat. Di luar Oper, kesepakatan dan pembayaranmu tidak tercatat." });
+  return out;
+}
+
+/** Tarif per satuan di penawaran > 2× tarif mulai di profil penyedia itu sendiri. */
+function overpriced(q: Quote, svc: Service | undefined) {
+  if (!svc || q.price == null) return false;
+  const m = q.unit?.match(/^(\d+(?:[.,]\d+)?)\s*(\S+)/);
+  const qty = m ? parseFloat(m[1].replace(",", ".")) : 1;
+  const unit = m ? m[2] : q.unit;
+  const base = svc.packages.filter((p) => p.priceMin != null && (!unit || !p.unit || p.unit === unit)).map((p) => p.priceMin!);
+  return base.length > 0 && q.price / Math.max(1, qty) > 2 * Math.min(...base);
+}
 
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 
-function QuoteCardView({ q, conv, onDecide }: { q: Quote; conv: Conversation; onDecide: (ok: boolean) => void }) {
+function QuoteCardView({ q, conv, svc, onDecide }: { q: Quote; conv: Conversation; svc?: Service; onDecide: (ok: boolean) => void }) {
+  const { report, withdrawQuote, needs } = useStore();
+  const taken = q.status === "sent" && !!conv.needId && !conv.job && needs.find((n) => n.id === conv.needId)?.status === "answered";
   const side = q.from === "me" ? "out" : "in";
-  const canDecide = q.status === "sent" && conv.myRole === "requester" && q.from === "them";
+  const canDecide = q.status === "sent" && conv.myRole === "requester" && q.from === "them" && !taken;
+  const canWithdraw = q.status === "sent" && q.from === "me" && conv.myRole === "provider";
+  const pricey = q.from === "them" && q.status === "sent" && overpriced(q, svc);
   return (
-    <div className={`kcard kcard-quote ${side} ${q.status === "superseded" || q.status === "declined" ? "opacity-60" : ""}`}>
+    <div className={`kcard kcard-quote ${side} ${q.status === "superseded" || q.status === "declined" || q.status === "withdrawn" ? "opacity-60" : ""}`}>
       <div className="kcard-head">
         <HandCoins size={14} /> Kartu penawaran
         <span className="ml-auto">
@@ -30,6 +55,7 @@ function QuoteCardView({ q, conv, onDecide }: { q: Quote; conv: Conversation; on
           )}
           {q.status === "declined" && <span className="pill pill-danger">Ditolak</span>}
           {q.status === "superseded" && <span className="pill">Diganti</span>}
+          {q.status === "withdrawn" && <span className="pill">Ditarik</span>}
         </span>
       </div>
       <div className="kcard-body">
@@ -44,6 +70,17 @@ function QuoteCardView({ q, conv, onDecide }: { q: Quote; conv: Conversation; on
           <span>Catatan</span>
           {q.note ? <b>{q.note}</b> : <Unknown>Tidak ada</Unknown>}
         </div>
+        {pricey && (
+          <div className="notice notice-warn">
+            <ShieldAlert size={15} className="flex-none" />
+            <span>
+              Tarif ini lebih dari 2× tarif mulai di profil penyedia. Tanyakan rinciannya dulu.{" "}
+              <button className="link !text-sm" onClick={() => report(conv.id, "tarif jauh di atas profil")}>
+                <Flag size={12} /> Laporkan
+              </button>
+            </span>
+          </div>
+        )}
         {canDecide && conv.otherProviderId && (
           <Link href={`/p/${conv.otherProviderId}`} className="link text-sm mt-1">
             <UserRound size={14} /> Lihat profil, hasil kerja &amp; ulasan dulu
@@ -60,7 +97,13 @@ function QuoteCardView({ q, conv, onDecide }: { q: Quote; conv: Conversation; on
             </button>
           </div>
         )}
-        {q.status === "sent" && !canDecide && <div className="text-sm muted mt-1">Menunggu jawaban {conv.myRole === "provider" ? "peminta" : "kamu"}…</div>}
+        {taken && <div className="text-sm muted mt-1">Kebutuhan ini sudah disepakati dengan penyedia lain, jadi penawaran ini tidak bisa diterima lagi.</div>}
+        {q.status === "sent" && !canDecide && !taken && <div className="text-sm muted mt-1">Menunggu jawaban {conv.myRole === "provider" ? "peminta" : "kamu"}…</div>}
+        {canWithdraw && (
+          <button className="link !text-sm" onClick={() => withdrawQuote(conv.id, q.id)}>
+            Tarik penawaran
+          </button>
+        )}
       </div>
     </div>
   );
@@ -70,10 +113,19 @@ const STEPS = ["Disepakati", "Dibayar", "Dikerjakan", "Selesai", "Dikonfirmasi"]
 const TAGS = ["Tepat waktu", "Harga sesuai", "Ramah", "Rapi"];
 
 function JobHero({ c }: { c: Conversation }) {
-  const { moveJob, payJob, receivePay, confirmJob } = useStore();
+  const { moveJob, payJob, receivePay, confirmJob, cancelJob, report } = useStore();
   const [paying, setPaying] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  if (!c.job || c.job.status === "cancelled") return null;
+  const [cancelling, setCancelling] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  if (!c.job) return null;
+  if (c.job.status === "cancelled")
+    return (
+      <div className="notice notice-info mt-3">
+        <Info size={15} className="flex-none" />
+        <span>Pekerjaan ini dibatalkan sebelum dimulai.{c.job.pay?.status === "refunded" ? " 🧪 Dana sandbox sudah dikembalikan ke peminta." : ""} Chat tetap bisa dipakai.</span>
+      </div>
+    );
   const j = c.job;
   const isProvider = c.myRole === "provider";
   const paid = !!j.pay;
@@ -83,7 +135,9 @@ function JobHero({ c }: { c: Conversation }) {
   const payText = !j.pay
     ? "Belum dibayar"
     : j.pay.method === "oper"
-      ? j.pay.status === "released"
+      ? j.reportedAt && j.pay.status === "held"
+        ? "Lewat Oper · dana ditahan, ada laporan masalah"
+        : j.pay.status === "released"
         ? "Lewat Oper · dana dilepas ke penyedia"
         : "Lewat Oper · dana ditahan sampai dikonfirmasi"
       : j.pay.status === "received"
@@ -129,7 +183,46 @@ function JobHero({ c }: { c: Conversation }) {
         </span>
         {j.pay?.method === "oper" && sim("Sandbox")}
       </div>
-      {action && <div className="mt-3 grid gap-2">{action}</div>}
+      {contactOpen(j) && <ContactCard c={c} />}
+      {action && !j.reportedAt && <div className="mt-3 grid gap-2">{action}</div>}
+      {j.reportedAt && !confirmed && (
+        <div className="notice notice-warn mt-3">
+          <Flag size={15} className="flex-none" />
+          <span>Ada laporan masalah. Status dibekukan sampai tim Oper meninjau.</span>
+        </div>
+      )}
+      {!confirmed && !j.reportedAt && (
+        <div className="job-links">
+          {j.status === "agreed" && (
+            <button className="link !text-sm" onClick={() => setCancelling(true)}>
+              Batalkan pekerjaan
+            </button>
+          )}
+          {!isProvider && (j.status === "in_progress" || j.status === "done") && (
+            <button className="link !text-sm" onClick={() => setReporting(true)}>
+              <Flag size={13} /> Laporkan masalah
+            </button>
+          )}
+        </div>
+      )}
+      <ReasonSheet
+        open={cancelling}
+        title="Batalkan pekerjaan ini?"
+        note={j.pay?.method === "oper" ? "Dana sandbox yang ditahan akan dikembalikan ke peminta." : "Pekerjaan belum dimulai, jadi bisa dibatalkan."}
+        reasons={isProvider ? ["Jadwal bentrok", "Barang/permintaan di luar kemampuan", "Peminta tidak bisa dihubungi"] : ["Sudah tidak butuh", "Jadwal berubah", "Salah pilih penyedia"]}
+        cta="Ya, batalkan"
+        onClose={() => setCancelling(false)}
+        onSend={(r) => (cancelJob(c.id, r), setCancelling(false))}
+      />
+      <ReasonSheet
+        open={reporting}
+        title="Ada masalah dengan pekerjaan ini?"
+        note="Laporan dikirim ke tim Oper. Kalau kamu bayar lewat Oper, dana tetap ditahan sampai ditinjau."
+        reasons={["Pekerjaan tidak sesuai kesepakatan", "Penyedia tidak datang", "Barang rusak atau hilang", "Minta bayaran tambahan"]}
+        cta="Kirim laporan"
+        onClose={() => setReporting(false)}
+        onSend={(r) => (report(c.id, r, true), setReporting(false))}
+      />
       {confirmed && j.review && (
         <div className="notice notice-safe mt-3">
           <BadgeCheck size={16} className="flex-none" />
@@ -141,6 +234,45 @@ function JobHero({ c }: { c: Conversation }) {
       <PaySheet open={paying} amount={amount} onClose={() => setPaying(false)} onPay={(m) => (payJob(c.id, m), setPaying(false))} />
       <ReviewSheet open={reviewing} name={c.otherName} onClose={() => setReviewing(false)} onSend={(r) => (confirmJob(c.id, r), setReviewing(false))} />
     </motion.div>
+  );
+}
+
+function ReasonSheet({ open, title, note, reasons, cta, onClose, onSend }: { open: boolean; title: string; note: string; reasons: string[]; cta: string; onClose: () => void; onSend: (reason: string) => void }) {
+  const [pick, setPick] = useState<string | null>(null);
+  return (
+    <Sheet open={open} onClose={onClose} label={title} title={<b className="sheet-title">{title}</b>}>
+      <div className="sheet-body grid gap-3">
+        <p className="text-sm muted">{note}</p>
+        <div className="chips-wrap">
+          {reasons.map((r) => (
+            <button key={r} className="chip chip-sm" aria-pressed={pick === r} onClick={() => setPick(r)}>
+              {r}
+            </button>
+          ))}
+        </div>
+        <button className="cta" disabled={!pick} onClick={() => pick && onSend(pick)}>
+          {cta}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function ContactCard({ c }: { c: Conversation }) {
+  const isProvider = c.myRole === "provider";
+  const phone = demoPhone(c.otherName);
+  return (
+    <div className="contact-card mt-3">
+      <Avatar name={c.otherName} size={36} />
+      <div className="min-w-0 flex-1">
+        <b className="block text-sm truncate">{c.otherName}</b>
+        <span className="text-sm tabular">{phone}</span>
+        <span className="block text-xs muted">{isProvider ? "Alamat jemput sesuai kartu kebutuhan" : "Kontak terbuka karena kalian sudah sepakat"}</span>
+      </div>
+      <button className="btn btn-sm" disabled title="Nomor contoh untuk demo, tidak terhubung ke WhatsApp">
+        <MessageCircle size={15} /> WhatsApp
+      </button>
+    </div>
   );
 }
 
@@ -204,7 +336,7 @@ function ReviewSheet({ open, name, onClose, onSend }: { open: boolean; name: str
 export default function ChatRoom() {
   const { id } = useParams<{ id: string }>();
   const reduce = useReducedMotion();
-  const { allConvs, allServices, sendText, sendNeedCard, acceptQuote, myQuote, setView, model, ready, persona } = useStore();
+  const { allConvs, allServices, sendText, sendNeedCard, acceptQuote, myQuote, setView, model, ready, persona, report } = useStore();
   const c = allConvs.find((x) => x.id === id);
   const [text, setText] = useState("");
   const [needOpen, setNeedOpen] = useState(false);
@@ -231,7 +363,8 @@ export default function ChatRoom() {
 
   const svc = allServices.find((s) => s.id === c.serviceId);
   const p = c.otherProviderId ? provider(c.otherProviderId) : null;
-  const risky = /transfer dulu|tf dulu|bayar di ?muka|no\.? ?rek|rekening|dp full/i;
+  const open = !!c.job && c.job.status !== "cancelled" && contactOpen(c.job);
+  const anyMasked = !open && c.messages.some((m) => m.kind === "text" && maskContacts(m.text ?? "").masked);
 
   return (
     <div className="page chat-room">
@@ -277,11 +410,11 @@ export default function ChatRoom() {
               ) : m.kind === "quote" ? (
                 (() => {
                   const q = c.quotes.find((x) => x.id === m.quoteId);
-                  return q ? <QuoteCardView q={q} conv={c} onDecide={(ok) => acceptQuote(c.id, q.id, ok)} /> : null;
+                  return q ? <QuoteCardView q={q} conv={c} svc={svc} onDecide={(ok) => acceptQuote(c.id, q.id, ok)} /> : null;
                 })()
               ) : (
                 <div className={`bubble ${side}`}>
-                  {m.text}
+                  {open ? m.text : maskContacts(m.text ?? "").text}
                   <time>{fmtTime(m.at)}</time>
                 </div>
               );
@@ -301,15 +434,27 @@ export default function ChatRoom() {
                     {node}
                   </div>
                 )}
-                {m.from === "them" && m.kind === "text" && risky.test(m.text ?? "") && (
-                  <div className="notice notice-warn mt-1 max-w-[82%]">
-                    <ShieldAlert size={15} className="flex-none" /> Hati-hati: jangan transfer penuh di muka ke penyedia tanpa rekam jejak.
+                {m.from === "them" && m.kind === "text" && safetyFlags(m.text ?? "", !!c.job).map((f) => (
+                  <div key={f.reason} className="notice notice-warn mt-1 max-w-[82%]">
+                    <ShieldAlert size={15} className="flex-none" />
+                    <span>
+                      {f.text}{" "}
+                      <button className="link !text-sm" onClick={() => report(c.id, f.reason)}>
+                        <Flag size={12} /> Laporkan
+                      </button>
+                    </span>
                   </div>
-                )}
+                ))}
               </motion.div>
             );
           })}
         </AnimatePresence>
+        {anyMasked && (
+          <div className="notice notice-info mt-2">
+            <ShieldAlert size={15} className="flex-none" />
+            <span>Nomor dan akun medsos di chat disamarkan sampai ada kesepakatan. Setelah itu kontak dibuka untuk kalian berdua.</span>
+          </div>
+        )}
         {c.job?.status === "agreed" && (
           <div className="notice notice-info mt-2">
             <ShieldAlert size={15} className="flex-none" />

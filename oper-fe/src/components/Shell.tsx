@@ -33,7 +33,6 @@ const TITLES: [RegExp, string][] = [
   [/^\/me\/services\/new/, "Tawarkan jasa"],
   [/^\/me\/kelola/, "Kelola halaman"],
   [/^\/me/, "Akun saya"],
-  [/^\/status/, "Status fitur"],
 ];
 
 const active = (path: string, href: string) => (href === "/beranda" ? path === "/beranda" : path.startsWith(href) || (href === "/search" && path.startsWith("/s/")) || (href === "/me" && path.startsWith("/order")));

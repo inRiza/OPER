@@ -118,11 +118,6 @@ export function TrustBadges({ p, compact = false }: { p: Provider; compact?: boo
   );
 }
 
-export function StatusTag({ s }: { s: "live" | "sim" | "plan" }) {
-  const map = { live: ["status-live", "✅ Jalan"], sim: ["status-sim", "🧪 Simulasi"], plan: ["status-plan", "🗓 Rencana"] } as const;
-  return <span className={`status-tag ${map[s][0]}`}>{map[s][1]}</span>;
-}
-
 export function EngineChip({ mode }: { mode: "ai" | "rules" | null }) {
   if (!mode) return null;
   return <span className={`engine ${mode === "ai" ? "engine-ai" : "engine-rules"}`}>{mode === "ai" ? "AI" : "Aturan"}</span>;

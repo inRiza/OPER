@@ -4,18 +4,19 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { CalendarDays, Clock, HelpCircle, MapPin, MessageSquareText, Route, Share2, ShieldCheck, Truck } from "lucide-react";
-import { areaLabel, areaShort, catLabel, isOpenAt, rupiah, scheduleText } from "@oper/be/domain";
+import { areaLabel, areaShort, catLabel, isOpenAt, rupiah, scheduleText, timeAgo } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { AssistantPanel } from "@/components/AssistantPanel";
 import { CatIcon } from "@/components/icons";
 import { ServiceActions } from "@/components/ServiceActions";
 import { ServiceCard } from "@/components/ServiceCard";
 import { Avatar, BackLink, Empty, SectionHead, Sheet, TrustBadges, Unknown, cleanTitle } from "@/components/ui";
+import { seedReviews } from "@/lib/portfolio";
 import { useStore } from "@/lib/store";
 
 export default function ServicePage() {
   const { id } = useParams<{ id: string }>();
-  const { allServices, toast } = useStore();
+  const { allServices, toast, isFull, reviews, replies } = useStore();
   const [ai, setAi] = useState(false);
   const s = allServices.find((x) => x.id === id);
   if (!s)
@@ -30,7 +31,9 @@ export default function ServicePage() {
       </div>
     );
   const p = provider(s.providerId);
+  const allReviews = [...reviews.filter((r) => r.providerId === p.id), ...seedReviews(p.id)];
   const open = isOpenAt(s.schedule);
+  const full = isFull(s.id);
   const others = allServices.filter((x) => x.providerId === s.providerId && x.id !== s.id);
 
   const share = async () => {
@@ -54,13 +57,14 @@ export default function ServicePage() {
             <CatIcon code={s.category} size={12} />
             {catLabel(s.category)}
           </span>
-          {open === true && (
+          {!full && open === true && (
             <span className="pill pill-success">
               <Clock size={11} />
               Buka sekarang
             </span>
           )}
           {open === false && <span className="pill">Tutup sekarang</span>}
+          {full && <span className="pill pill-warning">Penuh hari ini</span>}
         </div>
         <h1 className="h1 mt-3">{cleanTitle(s.title)}</h1>
         <p className="mt-2 text-md text-[var(--ink-soft)]">{s.description}</p>
@@ -158,6 +162,51 @@ export default function ServicePage() {
           </div>
         </section>
       )}
+
+      <section className="section">
+        <SectionHead title="Ulasan" sub={allReviews.length ? `★ ${(allReviews.reduce((a, r) => a + r.stars, 0) / allReviews.length).toFixed(1).replace(".", ",")} dari ${allReviews.length} ulasan, hanya dari pekerjaan yang dikonfirmasi` : undefined}>
+          {allReviews.length > 3 && (
+            <Link href={`/p/${p.id}`} className="link text-sm">
+              Semua
+            </Link>
+          )}
+        </SectionHead>
+        {allReviews.length === 0 ? (
+          <p className="text-sm muted">Belum ada ulasan. Ulasan muncul setelah peminta mengonfirmasi pekerjaan selesai.</p>
+        ) : (
+          <div className="grid gap-2">
+            {allReviews.slice(0, 3).map((r) => (
+              <article key={r.id} className="card pad">
+                <div className="flex items-center gap-2">
+                  <Avatar name={r.by} size={28} />
+                  <b className="text-sm">{r.by}</b>
+                  <span className="review-stars" aria-label={`${r.stars} bintang`}>
+                    {"★".repeat(r.stars)}
+                    <span className="muted">{"★".repeat(5 - r.stars)}</span>
+                  </span>
+                  <span className="ml-auto text-xs muted">{timeAgo(r.at)} lalu</span>
+                </div>
+                {r.tags.length > 0 && (
+                  <div className="chips-wrap mt-2">
+                    {r.tags.map((t) => (
+                      <span key={t} className="pill">
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {r.comment && <p className="text-sm mt-2">{r.comment}</p>}
+                {replies[r.id] && (
+                  <div className="review-reply">
+                    <b>Balasan {p.name}</b>
+                    <p>{replies[r.id]}</p>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       {others.length > 0 && (
         <section className="section">

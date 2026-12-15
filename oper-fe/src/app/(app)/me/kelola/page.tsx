@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import { Camera, Eye, EyeOff, Grid3x3, ImagePlus, Pause, Pencil, Pin, Play, Plus, Star, Store, Trash2, UserRound, X } from "lucide-react";
+import { CalendarX, Camera, Eye, EyeOff, Grid3x3, ImagePlus, Pause, Pencil, Pin, Play, Plus, Star, Store, Trash2, UserRound, X } from "lucide-react";
 import { AREAS, areaShort, catLabel, rupiah, timeAgo, type AreaCode } from "@oper/be/domain";
 import { priceFrom, provider, type Pkg, type Service } from "@oper/be/seed";
 import { CatIcon } from "@/components/icons";
 import { Photo } from "@/components/Photo";
 import { Avatar, BackLink, Empty, Field, Sheet, cleanTitle } from "@/components/ui";
 import { seedReviews } from "@/lib/portfolio";
-import { useStore } from "@/lib/store";
+import { todayKey, useStore } from "@/lib/store";
 import { compressImage, gallery } from "@/lib/workshots";
 
 type Tab = "services" | "work" | "profile" | "reviews";
@@ -64,7 +64,7 @@ export default function ManagePage() {
 /* ---------- Jasa ---------- */
 
 function ServicesTab() {
-  const { myProviderServices, isPaused, patchService, toast } = useStore();
+  const { myProviderServices, isPaused, isFull, patchService, toast } = useStore();
   const [edit, setEdit] = useState<Service | null>(null);
   const [del, setDel] = useState<Service | null>(null);
 
@@ -83,6 +83,7 @@ function ServicesTab() {
       )}
       {myProviderServices.map((s) => {
         const paused = isPaused(s.id);
+        const full = isFull(s.id);
         const from = priceFrom(s);
         return (
           <article key={s.id} className={`card pad manage-svc${paused ? " paused" : ""}`}>
@@ -98,7 +99,7 @@ function ServicesTab() {
                   {catLabel(s.category)} · {s.areas.map(areaShort).join(", ")} · {from != null ? `mulai ${rupiah(from)}` : "tarif tidak disebut"}
                 </p>
               </div>
-              <span className={`pill ${paused ? "" : "pill-brand"}`}>{paused ? "Dijeda" : "Aktif"}</span>
+              <span className={`pill ${paused ? "" : full ? "pill-warning" : "pill-brand"}`}>{paused ? "Dijeda" : full ? "Penuh hari ini" : "Aktif"}</span>
             </div>
             <div className="manage-actions">
               <button className="btn btn-sm" onClick={() => setEdit(s)}>
@@ -113,6 +114,18 @@ function ServicesTab() {
               >
                 {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? "Aktifkan" : "Jeda"}
               </button>
+              {!paused && (
+                <button
+                  className="btn btn-sm"
+                  aria-pressed={full}
+                  onClick={() => {
+                    patchService(s.id, { fullOn: full ? undefined : todayKey() });
+                    toast(full ? "Bisa dipesan lagi hari ini" : "Ditandai penuh hari ini. Besok otomatis buka lagi.");
+                  }}
+                >
+                  <CalendarX size={14} /> {full ? "Buka lagi hari ini" : "Penuh hari ini"}
+                </button>
+              )}
               <button className="btn btn-sm btn-ghost text-[var(--danger,#b42318)]" onClick={() => setDel(s)}>
                 <Trash2 size={14} /> Hapus
               </button>

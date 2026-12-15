@@ -12,7 +12,8 @@ import { Avatar, Meta, Price, Unknown, cleanTitle, useMounted } from "./ui";
 type Props = { s: Service; cite?: number; highlight?: boolean; compact?: boolean };
 
 export const ServiceCard = forwardRef<HTMLDivElement, Props>(function ServiceCard({ s, cite, highlight, compact }, ref) {
-  const { prefs } = useStore();
+  const { prefs, isFull } = useStore();
+  const full = isFull(s.id);
   const mounted = useMounted();
   const p = provider(s.providerId);
   const open = mounted ? isOpenAt(s.schedule) : undefined;
@@ -46,19 +47,25 @@ export const ServiceCard = forwardRef<HTMLDivElement, Props>(function ServiceCar
           </div>
         </div>
         <div className="svc-meta">
-          {open === true && (
+          {full && (
+            <span className="pill pill-warning">
+              <Clock size={11} />
+              Penuh hari ini
+            </span>
+          )}
+          {!full && open === true && (
             <span className="pill pill-success">
               <Clock size={11} />
               Buka sekarang
             </span>
           )}
-          {open === false && (
+          {!full && open === false && (
             <span className="pill">
               <Clock size={11} />
               Tutup sekarang
             </span>
           )}
-          {open === null && <Unknown>Jadwal tidak disebut</Unknown>}
+          {!full && open === null && <Unknown>Jadwal tidak disebut</Unknown>}
           {s.routeFrom && s.routeTo ? (
             <span className="pill">
               <Route size={11} />

@@ -9,16 +9,16 @@ import { simAnswer } from "./sim";
 import { ACCEPT_AFTER, DEPART_AFTER, DUR, comesToUser, type Order } from "./orders";
 
 export type Role = "requester" | "provider";
-export type QuoteStatus = "sent" | "accepted" | "declined" | "superseded";
+export type QuoteStatus = "sent" | "accepted" | "declined" | "superseded" | "withdrawn";
 export type JobStatus = "agreed" | "in_progress" | "done" | "cancelled";
 
 export type Quote = { id: string; price: number | null; unit: string | null; when: string | null; note: string | null; status: QuoteStatus; from: "me" | "them"; at: number };
 export type Msg = { id: string; from: "me" | "them" | "system"; kind: "text" | "need_card" | "quote" | "system"; text?: string; card?: NeedCard; quoteId?: string; at: number };
 export type PayMethod = "direct" | "oper";
-export type PayStatus = "marked_paid" | "received" | "held" | "released";
+export type PayStatus = "marked_paid" | "received" | "held" | "released" | "refunded";
 export type Payment = { method: PayMethod; status: PayStatus; amount: number | null; at: number };
 export type Review = { id: string; providerId: string; by: string; stars: number; tags: string[]; comment: string; at: number; category?: string };
-export type Job = { status: JobStatus; agreedAt: number; startedAt?: number; doneAt?: number; cancelledAt?: number; confirmedAt?: number; pay?: Payment; review?: Review };
+export type Job = { status: JobStatus; agreedAt: number; startedAt?: number; doneAt?: number; cancelledAt?: number; confirmedAt?: number; reportedAt?: number; pay?: Payment; review?: Review };
 export type Conversation = {
   id: string;
   serviceId: string | null;
@@ -40,7 +40,7 @@ export type User = { name: string; email: string; role: Role; demo: boolean };
 export type WorkShot = { id: string; providerId: string; serviceId: string | null; convId: string | null; caption: string; img: string; at: number };
 /** Pengaturan halaman penyedia: bio, jam balas, foto contoh yang disembunyikan, foto yang disematkan. */
 export type ProfileEdit = { bio?: string; replyMin?: number | null; hideSamples?: boolean; pinned?: string[] };
-export type ServicePatch = Partial<Pick<Service, "title" | "description" | "areas" | "packages" | "pickup" | "terms">> & { paused?: boolean; removed?: boolean };
+export type ServicePatch = Partial<Pick<Service, "title" | "description" | "areas" | "packages" | "pickup" | "terms">> & { paused?: boolean; removed?: boolean; fullOn?: string };
 
 export type Plan = { id: string; title: string; category: string | null; date: string; time: string | null; budget: number | null; note: string | null; weekly: boolean; done: boolean; at: number };
 
@@ -72,6 +72,12 @@ const PERSONA: Record<Role, { name: string; providerId: string | null; area: Are
 
 const KEY = "oper:v1";
 const uid = () => Math.random().toString(36).slice(2, 10);
+
+/** Tanggal lokal YYYY-MM-DD. */
+export const todayKey = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 function initial(): State {
   return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [], reviews: [], plans: [], svcPatch: {}, shots: [], profiles: {}, replies: {} };
@@ -128,14 +134,17 @@ function useOperState() {
         .map((x) => {
           const p = svcPatch[x.id];
           if (!p) return x;
-          const { paused: _p, removed: _r, ...edit } = p;
+          const { paused: _p, removed: _r, fullOn: _f, ...edit } = p;
           void _p;
           void _r;
+          void _f;
           return { ...x, ...edit };
         }),
     [s.myServices, svcPatch],
   );
   const isPaused = useCallback((id: string) => !!svcPatch[id]?.paused, [svcPatch]);
+  // Kuota harian (PRD FE-10): penyedia menandai "penuh hari ini"; besok otomatis buka lagi.
+  const isFull = useCallback((id: string) => svcPatch[id]?.fullOn === todayKey(), [svcPatch]);
   // Jasa yang tampil di pencarian, beranda, dan Agen Cari: yang dijeda disembunyikan.
   const listedServices = useMemo(() => allServices.filter((x) => !svcPatch[x.id]?.paused), [allServices, svcPatch]);
   const myProviderId = persona.providerId ?? "me";
@@ -181,10 +190,16 @@ function useOperState() {
       setS((cur) => {
         const convs = cur.convs.map((c) => {
           if (c.id !== convId) return c;
+          // Hanya penawaran yang masih "sent" bisa diputuskan (ditarik/diganti/sudah dijawab = tidak berlaku lagi).
+          if (c.quotes.find((q) => q.id === quoteId)?.status !== "sent") return c;
+          // Satu kebutuhan = satu pekerjaan: kalau sudah disepakati dengan penyedia lain, penawaran ini tidak bisa diterima.
+          if (accept && c.needId && cur.needs.find((n) => n.id === c.needId)?.status === "answered") return c;
           needId = c.needId;
           const quotes = c.quotes.map((q) => (q.id === quoteId ? { ...q, status: accept ? ("accepted" as const) : ("declined" as const) } : q));
           const sys: Msg = { id: uid(), from: "system", kind: "system", text: accept ? "Penawaran diterima. Pekerjaan tercatat: Disepakati." : "Penawaran ditolak. Penyedia bisa mengirim penawaran baru.", at: Date.now() };
-          return { ...c, quotes, job: accept ? { status: "agreed" as const, agreedAt: Date.now() } : c.job, messages: [...c.messages, sys], lastAt: Date.now() };
+          const jam = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+          const reveal: Msg[] = accept ? [{ id: uid(), from: "system", kind: "system", text: `Kontak dibuka pukul ${jam} karena penawaran disepakati. Hanya kamu dan ${c.otherName} yang bisa melihatnya.`, at: Date.now() }] : [];
+          return { ...c, quotes, job: accept ? { status: "agreed" as const, agreedAt: Date.now() } : c.job, messages: [...c.messages, sys, ...reveal], lastAt: Date.now() };
         });
         const needs = accept && needId ? cur.needs.map((n) => (n.id === needId ? { ...n, status: "answered" as const } : n)) : cur.needs;
         return { ...cur, convs, needs };
@@ -217,6 +232,15 @@ function useOperState() {
   const simReply = useCallback(
     (convId: string, text: string, ms = 1400) => later(ms, () => pushMsg(convId, { from: "them", kind: "text", text })),
     [later, pushMsg],
+  );
+
+  /** Pertanyaan lanjutan (mis. "Tanyakan yang belum disebut") dengan balasan simulasi penyedia seed. */
+  const askFollowup = useCallback(
+    (convId: string, text: string, reply: string) => {
+      pushMsg(convId, { from: "me", kind: "text", text });
+      simReply(convId, reply, 1600);
+    },
+    [pushMsg, simReply],
   );
 
   const openServiceChat = useCallback(
@@ -364,6 +388,38 @@ function useOperState() {
       }
     },
     [s.convs, patchJob, later],
+  );
+
+  /** Penyedia menarik penawaran yang belum dijawab. */
+  const withdrawQuote = useCallback(
+    (convId: string, quoteId: string) =>
+      patchConv(convId, (c) => ({ ...c, quotes: c.quotes.map((q) => (q.id === quoteId && q.status === "sent" ? { ...q, status: "withdrawn" as const } : q)), messages: [...c.messages, sysMsg("Penawaran ditarik oleh penyedia.")], lastAt: Date.now() })),
+    [patchConv],
+  );
+
+  /** Laporkan pesan atau pekerjaan (rambu keamanan, PRD M13 + BE-20). Di demo laporan disimpan di perangkat. */
+  const report = useCallback(
+    (convId: string, reason: string, onJob = false) => {
+      if (onJob) patchJob(convId, (j) => ({ ...j, reportedAt: Date.now() }), "Laporan masalah diterima. Dana tetap ditahan sampai tim Oper meninjau. 🧪 Di demo, laporan disimpan di perangkat ini.");
+      else patchConv(convId, (c) => ({ ...c, messages: [...c.messages, sysMsg(`Laporan terkirim ke tim Oper: ${reason}. 🧪 Di demo, laporan disimpan di perangkat ini.`)], lastAt: Date.now() }));
+      toast("Laporan terkirim");
+    },
+    [patchJob, patchConv, toast],
+  );
+
+  /** Batal sebelum mulai; kalau dibayar lewat Oper, dana dikembalikan. */
+  const cancelJob = useCallback(
+    (convId: string, reason: string) => {
+      const now = Date.now();
+      patchConv(convId, (c) => {
+        if (!c.job || c.job.status !== "agreed") return c;
+        const refund = c.job.pay?.method === "oper";
+        const pay = refund ? { ...c.job.pay!, status: "refunded" as const, at: now } : c.job.pay;
+        const msgs = [sysMsg(`Pekerjaan dibatalkan sebelum dimulai${reason ? `: ${reason}` : ""}.`), ...(refund ? [sysMsg("🧪 Sandbox: dana dikembalikan ke peminta.")] : [])];
+        return { ...c, job: { ...c.job, status: "cancelled", cancelledAt: now, pay }, messages: [...c.messages, ...msgs], lastAt: now };
+      });
+    },
+    [patchConv],
   );
 
   const receivePay = useCallback(
@@ -552,8 +608,8 @@ function useOperState() {
   const unread = visibleConvs.reduce((a, c) => a + c.unread, 0);
 
   return {
-    ...s, plans: s.plans ?? [], svcPatch, shots: s.shots ?? [], profiles: s.profiles ?? {}, replies: s.replies ?? {}, ready, persona, allServices, listedServices, isPaused, myProviderId, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
-    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, publishService, patchService, addShot, removeShot, editProfile, replyReview, setView, reset,
+    ...s, plans: s.plans ?? [], svcPatch, shots: s.shots ?? [], profiles: s.profiles ?? {}, replies: s.replies ?? {}, ready, persona, allServices, listedServices, isPaused, isFull, myProviderId, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
+    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, agentAsk, agentChoose, askFollowup, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, report, cancelJob, withdrawQuote, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, publishService, patchService, addShot, removeShot, editProfile, replyReview, setView, reset,
     providers: PROVIDERS,
   };
 }
