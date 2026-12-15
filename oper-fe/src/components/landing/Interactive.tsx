@@ -40,44 +40,37 @@ export function Reveal({ children, className = "", delay = 0 }: { children: Reac
 
 export function AnnouncementBar() {
   return (
-    <div className="relative z-50 bg-forest-deep text-street">
-      <div className="flex min-h-10 items-center justify-center gap-3 px-4 py-2 text-[13.5px]">
-        <span className="hidden sm:inline text-white/80">Prototipe Oper untuk STACK 2026 · Case 2: Stronger Communities and Everyday Services</span>
-        <span className="sm:hidden text-white/80">Prototipe STACK 2026</span>
-        <span aria-hidden className="h-4 w-px bg-white/25" />
-        <Link href="/masuk?mode=demo" className="group inline-flex items-center gap-1 whitespace-nowrap font-medium text-lime hover:text-white">
-          Coba demo <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
+    <div className="relative z-50 border-b border-line bg-forest text-white">
+      <div className="flex min-h-9 items-center justify-center gap-3 px-4 py-1.5 text-[13px]">
+        <span className="hidden text-white/75 sm:inline">Prototipe Oper untuk STACK 2026, Case 2: Stronger Communities and Everyday Services</span>
+        <span className="text-white/75 sm:hidden">Prototipe STACK 2026</span>
+        <Link href="/masuk?mode=demo" className="group inline-flex items-center gap-1 whitespace-nowrap font-semibold text-lime hover:text-white">
+          Coba demo <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
         </Link>
       </div>
     </div>
   );
 }
 
-const navItem = "relative inline-flex min-h-10 items-center rounded-md px-3 text-[14px] font-medium transition-colors";
+const navItem = "relative inline-flex min-h-10 items-center rounded-full px-3.5 text-[14px] font-medium transition-colors";
 
 export function LandingHeader() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [current, setCurrent] = useState<string | null>(null);
 
   useEffect(() => {
-    const on = () => {
-      setScrolled(window.scrollY > 24);
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      setProgress(max > 0 ? Math.min(1, window.scrollY / max) : 0);
-    };
+    const on = () => setScrolled(window.scrollY > 8);
     on();
     window.addEventListener("scroll", on, { passive: true });
-    const ids = NAV_LINKS.map((l) => l.href.slice(1));
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) if (e.isIntersecting) setCurrent(`#${e.target.id}`);
       },
       { rootMargin: "-45% 0px -50% 0px" },
     );
-    ids.forEach((id) => {
-      const el = document.getElementById(id);
+    NAV_LINKS.forEach((l) => {
+      const el = document.getElementById(l.href.slice(1));
       if (el) io.observe(el);
     });
     return () => {
@@ -86,48 +79,43 @@ export function LandingHeader() {
     };
   }, []);
 
-  const solid = scrolled || open;
   return (
-    <header className={`sticky top-0 z-40 ${solid ? "px-2 pb-2 pt-3 sm:px-3" : "h-[4.5rem]"}`}>
-      <div className={`relative mx-auto flex items-center gap-6 transition-[max-width,height,background-color,border-radius,box-shadow,padding] duration-500 ease-out ${solid ? "h-14 w-full max-w-[1120px] overflow-hidden rounded-[10px] border-[1.5px] border-ink bg-street/95 px-4 shadow-[3px_3px_0_var(--ink)] backdrop-blur sm:px-5" : "h-[4.5rem] w-full max-w-[1440px] bg-transparent px-5 sm:px-8 lg:px-12"}`}>
+    <header className={`sticky top-0 z-40 border-b bg-kertas/85 backdrop-blur-md transition-colors ${scrolled || open ? "border-line" : "border-transparent"}`}>
+      <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center gap-6 px-5 sm:px-8 lg:px-12">
         <Link href="/" aria-label="Oper, halaman utama" className="shrink-0">
-          <Logo size={30} light={!solid} />
+          <Logo size={28} />
         </Link>
         <nav aria-label="Halaman" className="hidden items-center gap-0.5 lg:flex">
-          {NAV_LINKS.map((l) => {
-            const on = current === l.href;
-            return (
-              <a key={l.href} href={l.href} aria-current={on ? "location" : undefined} className={`${navItem} ${solid ? (on ? "bg-lime text-ink" : "text-ink/75 hover:bg-black/5 hover:text-ink") : on ? "bg-white/15 text-white" : "text-white/80 hover:bg-white/10 hover:text-white"}`}>
-                {l.label}
-              </a>
-            );
-          })}
+          {NAV_LINKS.map((l) => (
+            <a key={l.href} href={l.href} aria-current={current === l.href ? "location" : undefined} className={`${navItem} ${current === l.href ? "bg-white text-ink shadow-[0_1px_2px_#17211c14]" : "text-muted hover:text-ink"}`}>
+              {l.label}
+            </a>
+          ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <Link href="/masuk" className={`hidden min-h-10 items-center rounded-md px-4 text-[14px] font-medium transition-colors sm:inline-flex ${solid ? "text-ink hover:bg-black/5" : "text-white hover:bg-white/10"}`}>
+          <Link href="/masuk" className="hidden min-h-10 items-center rounded-full px-4 text-[14px] font-semibold text-ink hover:bg-black/5 sm:inline-flex">
             Masuk
           </Link>
-          <Link href="/masuk?mode=daftar" className={`hidden min-h-10 items-center gap-1.5 rounded-md px-4 text-[14px] font-semibold transition-colors sm:inline-flex ${solid ? "bg-forest text-street hover:bg-moss" : "bg-lime text-forest hover:bg-street"}`}>
+          <Link href="/masuk?mode=daftar" className="hidden min-h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-colors hover:bg-moss sm:inline-flex">
             Daftar gratis
           </Link>
-          <button type="button" aria-label={open ? "Tutup menu" : "Buka menu"} aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`inline-flex h-10 w-10 items-center justify-center rounded-md lg:hidden ${solid ? "text-ink" : "text-white"}`}>
+          <button type="button" aria-label={open ? "Tutup menu" : "Buka menu"} aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-ink hover:bg-black/5 lg:hidden">
             {open ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
-        {solid && <span aria-hidden className="absolute bottom-0 left-0 h-[2px] origin-left bg-lime" style={{ width: "100%", transform: `scaleX(${progress})` }} />}
       </div>
       {open && (
-        <nav aria-label="Menu" className="lp-enter absolute inset-x-4 top-full mt-1 rounded-[10px] border-[1.5px] border-ink bg-street px-3 pb-3 pt-2 shadow-[3px_3px_0_var(--ink)] lg:hidden">
+        <nav aria-label="Menu" className="border-t border-line bg-kertas px-4 pb-4 pt-2 lg:hidden">
           {NAV_LINKS.map((l) => (
-            <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="flex min-h-12 items-center rounded-md px-3 text-[15px] font-medium text-ink hover:bg-subtle">
+            <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="flex min-h-12 items-center rounded-xl px-3 text-[15px] font-medium text-ink hover:bg-white">
               {l.label}
             </a>
           ))}
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <Link href="/masuk" className="inline-flex min-h-11 items-center justify-center rounded-md border border-line-strong text-[14px] font-medium">
+            <Link href="/masuk" className="inline-flex min-h-11 items-center justify-center rounded-full border border-line-strong text-[14px] font-semibold">
               Masuk
             </Link>
-            <Link href="/masuk?mode=daftar" className="inline-flex min-h-11 items-center justify-center rounded-md bg-forest text-[14px] font-semibold text-street">
+            <Link href="/masuk?mode=daftar" className="inline-flex min-h-11 items-center justify-center rounded-full bg-ink text-[14px] font-semibold text-white">
               Daftar gratis
             </Link>
           </div>
@@ -156,8 +144,8 @@ export function Steps({ steps }: { steps: { title: string; text: string; icon: R
   }, [auto, steps.length]);
   return (
     <ol className="relative grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <span aria-hidden className="absolute left-[8%] right-[8%] top-[27px] hidden border-t-2 border-dashed border-ink/30 lg:block" />
-      <span aria-hidden className="absolute left-[8%] top-[26px] hidden h-[3px] rounded bg-moss transition-[width] duration-700 lg:block" style={{ width: `${(i / (steps.length - 1)) * 84}%` }} />
+      <span aria-hidden className="absolute left-[8%] right-[8%] top-[39px] hidden h-[2px] rounded bg-line lg:block" />
+      <span aria-hidden className="absolute left-[8%] top-[39px] hidden h-[2px] rounded bg-moss transition-[width] duration-700 lg:block" style={{ width: `${(i / (steps.length - 1)) * 84}%` }} />
       {steps.map((s, n) => {
         const state = n < i ? "done" : n === i ? "current" : "next";
         return (
@@ -167,14 +155,14 @@ export function Steps({ steps }: { steps: { title: string; text: string; icon: R
                 setAuto(false);
                 setI(n);
               }}
-              className={`relative flex h-full w-full flex-col items-start gap-3 rounded-xl p-4 text-left transition-colors lg:items-center lg:text-center ${state === "current" ? "border-[1.5px] border-ink bg-street shadow-[3px_3px_0_var(--ink)]" : "border-[1.5px] border-transparent hover:bg-street/60"}`}
+              className={`relative flex h-full w-full flex-col items-start gap-3 rounded-xl p-4 text-left transition-colors lg:items-center lg:text-center ${state === "current" ? "border border-line bg-white shadow-[0_10px_30px_-12px_#17211c26]" : "border border-transparent hover:bg-white/60"}`}
               aria-current={state === "current" ? "step" : undefined}
             >
-              <span className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 sm:h-14 sm:w-14 transition-colors ${state === "next" ? "border-ink/30 bg-street text-muted" : "border-ink bg-lime text-ink"} ${state === "current" ? "shadow-[0_0_0_6px_color-mix(in_srgb,var(--lime)_35%,transparent)]" : ""}`}>
+              <span className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 sm:h-14 sm:w-14 transition-colors ${state === "next" ? "border-line bg-white text-muted" : "border-moss bg-moss text-white"} ${state === "current" ? "shadow-[0_0_0_6px_color-mix(in_srgb,var(--moss)_15%,transparent)]" : ""}`}>
                 {s.icon}
-                <span className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-forest text-[11px] font-bold leading-none text-lime sm:h-6 sm:w-6 sm:text-[12px]">{n + 1}</span>
+                <span className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-lime text-[11px] font-bold leading-none text-forest sm:h-6 sm:w-6 sm:text-[12px]">{n + 1}</span>
               </span>
-              <span className="font-serif text-[16px] sm:text-[18px]">{s.title}</span>
+              <span className="text-[16px] font-bold tracking-[-0.01em] sm:text-[17px]">{s.title}</span>
               <span className="text-[13px] leading-relaxed text-muted sm:text-[14px]">{s.text}</span>
             </button>
           </li>
@@ -188,9 +176,9 @@ export function FlowTabs({ tabs }: { tabs: { label: string; steps: { title: stri
   const [t, setT] = useState(0);
   return (
     <div>
-      <div className="mb-6 inline-grid grid-cols-2 gap-1 rounded-[10px] border-[1.5px] border-ink bg-street p-1" role="tablist" aria-label="Pilih alur">
+      <div className="mb-6 inline-grid grid-cols-2 gap-1 rounded-full bg-white p-1 shadow-[0_1px_2px_#17211c14]" role="tablist" aria-label="Pilih alur">
         {tabs.map((x, i) => (
-          <button key={x.label} role="tab" aria-selected={t === i} onClick={() => setT(i)} className={`min-h-10 rounded-md px-3 text-[13px] font-medium transition-colors sm:px-4 sm:text-[14px] ${t === i ? "bg-forest text-street" : "text-muted hover:text-ink"}`}>
+          <button key={x.label} role="tab" aria-selected={t === i} onClick={() => setT(i)} className={`min-h-10 rounded-full px-4 text-[13px] font-semibold transition-colors sm:px-5 sm:text-[14px] ${t === i ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
             {x.label}
           </button>
         ))}

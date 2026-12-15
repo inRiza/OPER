@@ -27,6 +27,8 @@ Prinsip yang berlaku di semua tiket FE:
 | FE-16 | Telusuri manual jadi default di `/search` | Adhimas | 2 j | Must | Sel 15 | ◐ |
 | FE-17 | Panel pekerjaan: bayar → kerjakan → konfirmasi | Adhimas | 2 j | Must | Sel 15 | ◐ |
 | FE-18 | Profil penyedia ala Instagram `/p/[id]` | Adhimas | 3 j | Should | Rab 16 | ◐ |
+| FE-19 | Agenda: tugas/jadwal/log penyedia, rencana peminta | Adhimas | 4 j | Should | Rab 16 | ◐ |
+| FE-20 | Landing & tema bersih: hero peta + HP demo, foto kategori | Adhimas | 4 j | Should | Rab 16 | ◐ |
 
 ---
 
@@ -221,3 +223,23 @@ Dari uji internal 13 Des: jasa ini berbasis kepercayaan; peminta ingin melihat r
 - [ ] Dari kartu penawaran, peminta bisa membuka profil dan kembali ke chat dalam dua ketukan.
 - [ ] Ulasan baru dari FE-17 langsung tampil di profil.
 
+### FE-19 · Agenda `/agenda`
+
+Dari uji internal 15 Des: penjual perlu melihat log, tugas, dan jadwalnya; pembeli perlu bisa merencanakan kebutuhan.
+
+- Penyedia: tab Tugas, Jadwal (strip 7 hari, jam buka, pekerjaan dari kartu penawaran), Log aktivitas; ringkasan pendapatan, selesai, rating.
+- Peminta: Rencana dengan tanggal, jam, budget, catatan, ulang mingguan; tombol Cari penyedia dan Posting kebutuhan dari tiap rencana; contoh rencana.
+
+**Selesai jika**
+- [ ] Penawaran "Besok 08.30" yang diterima muncul di jadwal penyedia pada hari dan jam yang benar.
+- [ ] Rencana mingguan muncul di setiap minggu sesudah tanggal mulainya.
+- [ ] Tugas penyedia berubah mengikuti status pekerjaan di chat.
+
+### FE-20 · Landing dan tema bersih
+
+- Satu huruf Plus Jakarta Sans, token warna baru, tanpa efek kertas/selotip/stempel di seluruh aplikasi.
+- Hero: peta OSM diredam + pin tarif berfoto, HP demo layar Cari (data seed), kolom cari ke demo. Bagian kategori dengan foto Unsplash.
+
+**Selesai jika**
+- [ ] Hero rapi di 375 px dan 1366 px, isi layar HP tidak terpotong.
+- [ ] Peta tetap tampil tanpa API key.

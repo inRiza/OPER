@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Photo } from "@/components/Photo";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { BadgeCheck, Clock3, Grid3x3, HelpCircle, MessageSquareText, Star, Store } from "lucide-react";
@@ -93,8 +94,8 @@ export default function ProviderProfile() {
         <>
           <div className="ig-grid">
             {shots.map((s) => (
-              <Link key={s.id} href={`/s/${s.serviceId}`} className="ig-tile" style={{ background: s.tone }}>
-                <CatIcon code={allServices.find((x) => x.id === s.serviceId)?.category ?? null} size={30} />
+              <Link key={s.id} href={`/s/${s.serviceId}`} className="ig-tile has-photo" style={{ background: s.tone }}>
+                <Photo src={s.photo} alt={s.caption} />
                 <span className="ig-cap">
                   <b>{s.caption}</b>
                   <small>{s.daysAgo} hari lalu</small>
@@ -102,7 +103,7 @@ export default function ProviderProfile() {
               </Link>
             ))}
           </div>
-          <p className="footnote mt-2">🧪 Contoh galeri untuk penyedia seed. Penyedia nyata mengunggah foto hasil kerjanya sendiri.</p>
+          <p className="footnote mt-2">🧪 Foto contoh dari Unsplash untuk penyedia seed. Penyedia nyata mengunggah foto hasil kerjanya sendiri.</p>
         </>
       )}
 

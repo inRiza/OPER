@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, Home, LogOut, MessageCircle, Moon, Newspaper, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Store, Sun, User } from "lucide-react";
+import { CalendarDays, ChevronDown, Home, LogOut, MessageCircle, Moon, Newspaper, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Store, Sun, User } from "lucide-react";
 import { areaShort } from "@oper/be/domain";
 import { useStore } from "@/lib/store";
 import { Logo } from "./Logo";
@@ -16,6 +16,7 @@ const LINKS = [
   { href: "/search", label: "Cari", icon: Search },
   { href: "/feed", label: "Sekitar", icon: Newspaper },
   { href: "/chat", label: "Chat", icon: MessageCircle },
+  { href: "/agenda", label: "Agenda", icon: CalendarDays },
   { href: "/me", label: "Saya", icon: User },
 ];
 
@@ -26,6 +27,8 @@ const TITLES: [RegExp, string][] = [
   [/^\/order/, "Pesanan"],
   [/^\/feed/, "Sekitar"],
   [/^\/chat/, "Chat"],
+  [/^\/agenda/, "Agenda"],
+  [/^\/p\//, "Profil penyedia"],
   [/^\/need\/new/, "Posting kebutuhan"],
   [/^\/me\/services\/new/, "Tawarkan jasa"],
   [/^\/me/, "Akun saya"],

@@ -390,8 +390,20 @@ Status per modul: [J] / [J🧪] / Bangun (tiket) / Rencana. Prioritas tiket: **M
 ### M16. Profil penyedia (kepercayaan)
 
 - Bangun **FE-18 (Should):** `/p/[id]` berisi ringkasan (rating, job terkonfirmasi, % rekomendasi, waktu balas, bergabung), **galeri hasil kerja** grid 3 kolom ala Instagram, tab **Ulasan** dan **Layanan**. Dibuka dari kartu penawaran ("Lihat profil & ulasan"), kepala chat, dan halaman layanan.
-- Galeri seed adalah contoh 🧪; penyedia nyata mengunggah foto sendiri (BE: `portfolio(id, provider_id, image_url, caption, job_id?)`, Rencana unggah setelah lomba jika waktu habis).
+- Galeri seed memakai foto contoh dari Unsplash 🧪 (ditautkan langsung, per kategori); penyedia nyata mengunggah foto sendiri (BE: `portfolio(id, provider_id, image_url, caption, job_id?)`, Rencana unggah setelah lomba jika waktu habis).
 - Ulasan hanya dari job `confirmed` (BE-15); ulasan seed diberi label contoh.
+
+### M17. Agenda: tugas & jadwal penyedia, rencana peminta
+
+- Bangun **FE-19 (Should):** `/agenda` di navigasi utama, isinya mengikuti peran.
+  - **Penyedia:** tab **Tugas** (kirim penawaran, konfirmasi uang diterima, mulai kerjakan, tandai selesai, menunggu konfirmasi), **Jadwal** (strip 7 hari + jam buka dari layanan + pekerjaan yang waktunya dibaca dari kartu penawaran, mis. "Besok 08.30"), **Log** (riwayat chat masuk, penawaran, pembayaran, selesai, ulasan). Ringkasan pendapatan bulan ini, jumlah selesai, rating. Pesanan contoh 🧪 mengisi jadwal kosong.
+  - **Peminta:** **Rencana**: catat kebutuhan dengan tanggal, jam, budget, catatan, bisa berulang tiap minggu; dari tiap rencana langsung "Cari penyedia" atau "Posting kebutuhan" (teks terisi). Pekerjaan yang sudah disepakati ikut tampil di strip minggu. Contoh rencana siap pakai (laundry mingguan, pindahan akhir bulan, dst).
+  - Disimpan di klien untuk demo; Rencana: tabel `plans` setelah lomba.
+
+### M18. Tampilan landing dan tema (uji internal 15 Des)
+
+- Bangun **FE-20 (Should):** tema lebih bersih dan bisa diterima semua umur: satu huruf (Plus Jakarta Sans), garis tipis, sudut membulat, tanpa efek kertas/selotip/stempel. Hijau Oper tetap jadi warna utama.
+- Hero landing: peta OpenStreetMap yang diredam sebagai latar dengan pin tarif berfoto, HP demo berisi layar Cari dengan data seed, kolom cari yang langsung masuk demo. Kategori memakai foto contoh Unsplash.
 
 ### M15. Halaman status dan evaluasi
 
@@ -643,6 +655,7 @@ Bahasa UI: **Indonesia** (pengguna nyata). Deck, pitch, dan Q&A: **Inggris** [G]
 | `/chat`, `/chat/[id]` | Inbox, chat, kartu kebutuhan/penawaran, timeline job, pembayaran, review | Partisipan | [J🧪] → BE-06 … BE-12 |
 | `/order/[id]` | Status pesanan, rute | Partisipan | [J🧪] → BE-11 |
 | `/p/[id]` | Profil penyedia: galeri hasil kerja, ulasan, layanan | Semua | Bangun FE-18 |
+| `/agenda` | Penyedia: tugas, jadwal, log. Peminta: rencana | Akun | Bangun FE-19 |
 | `/provider` | Dasbor penyedia: Masuk / Berjalan / Selesai, pendapatan, buka/tutup | Penyedia | Bangun FE-09 |
 | `/me`, `/me/services/new`, `/me/services/[id]` | Profil, peran, layanan (buat/edit/jeda) | Login | [J] + FE-10 |
 | `/status` | Status fitur + hasil eval | Publik | [J] + FE-13 |

@@ -1,6 +1,7 @@
 import { catLabel } from "@oper/be/domain";
 import { SERVICES, provider, type Service } from "@oper/be/seed";
 import type { Review } from "./store";
+import { photoFor } from "./photos";
 
 // 🧪 Contoh galeri dan ulasan untuk penyedia seed. Penyedia nyata mengunggah foto sendiri.
 const CAPTIONS: Record<string, string[]> = {
@@ -24,7 +25,7 @@ function hash(s: string) {
   return h;
 }
 
-export type Shot = { id: string; caption: string; category: string; tone: string; daysAgo: number; serviceId: string };
+export type Shot = { id: string; caption: string; category: string; tone: string; daysAgo: number; serviceId: string; photo: string };
 
 export function portfolio(providerId: string, services: Service[] = SERVICES): Shot[] {
   const mine = services.filter((s) => s.providerId === providerId);
@@ -36,7 +37,7 @@ export function portfolio(providerId: string, services: Service[] = SERVICES): S
     const base = hash(s.id);
     for (let i = 0; i < n; i++) {
       const h = hash(s.id + i);
-      out.push({ id: `${s.id}-${i}`, caption: caps[(base + i) % caps.length], category: catLabel(s.category), tone: TONES[(base + i) % TONES.length], daysAgo: 2 + i * 5 + ((h >>> 3) % 5), serviceId: s.id });
+      out.push({ id: `${s.id}-${i}`, caption: caps[(base + i) % caps.length], category: catLabel(s.category), tone: TONES[(base + i) % TONES.length], daysAgo: 2 + i * 5 + ((h >>> 3) % 5), serviceId: s.id, photo: photoFor(s.category, base + i, 400) });
     }
   });
   return out.sort((a, b) => a.daysAgo - b.daysAgo).slice(0, 9);

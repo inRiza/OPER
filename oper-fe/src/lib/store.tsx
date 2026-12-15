@@ -35,6 +35,8 @@ export type Conversation = {
 };
 
 export type User = { name: string; email: string; role: Role; demo: boolean };
+/** Rencana peminta: kebutuhan yang dijadwalkan sebelum mencari penyedia. */
+export type Plan = { id: string; title: string; category: string | null; date: string; time: string | null; budget: number | null; note: string | null; weekly: boolean; done: boolean; at: number };
 
 type State = {
   user: User | null;
@@ -50,6 +52,7 @@ type State = {
   orders: Order[];
   offeredNeeds: string[];
   reviews: Review[];
+  plans: Plan[];
 };
 
 const PERSONA: Record<Role, { name: string; providerId: string | null; area: AreaCode }> = {
@@ -61,7 +64,7 @@ const KEY = "oper:v1";
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function initial(): State {
-  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [], reviews: [] };
+  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [], reviews: [], plans: [] };
 }
 
 type Ctx = ReturnType<typeof useOperState>;
@@ -424,6 +427,16 @@ function useOperState() {
 
   const set = useCallback(<K extends keyof State>(k: K, v: State[K]) => setS((cur) => ({ ...cur, [k]: v })), []);
 
+  const addPlan = useCallback(
+    (p: Omit<Plan, "id" | "done" | "at">) => {
+      setS((cur) => ({ ...cur, plans: [...(cur.plans ?? []), { ...p, id: uid(), done: false, at: Date.now() }] }));
+      toast("Rencana disimpan");
+    },
+    [toast],
+  );
+  const togglePlan = useCallback((id: string) => setS((cur) => ({ ...cur, plans: (cur.plans ?? []).map((p) => (p.id === id ? { ...p, done: !p.done } : p)) })), []);
+  const removePlan = useCallback((id: string) => setS((cur) => ({ ...cur, plans: (cur.plans ?? []).filter((p) => p.id !== id) })), []);
+
   const togglePref = useCallback(
     (id: string) => {
       const on = !s.prefs.includes(id);
@@ -492,8 +505,8 @@ function useOperState() {
   const unread = visibleConvs.reduce((a, c) => a + c.unread, 0);
 
   return {
-    ...s, ready, persona, allServices, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
-    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, confirmJob, postNeed, offerHelp, publishService, setView, reset,
+    ...s, plans: s.plans ?? [], ready, persona, allServices, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
+    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, publishService, setView, reset,
     providers: PROVIDERS,
   };
 }
