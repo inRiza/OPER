@@ -1411,3 +1411,8 @@ body::after { display: none; }
 :root[data-theme="dark"] .topbar .user-btn-text b, :root[data-theme="dark"] .top-title { color: #eef1ea; }
 :root[data-theme="dark"] .sidebar .btn:not(:disabled):hover { border-color: #eef1ea; }
 :root[data-theme="dark"] .btn-ink { color: #eef1ea; }
+
+/* Kolom grid filter dikunci selebar layar; tanpa ini tombol hapus di kolom cari melebarkan halaman */
+.browse-filters { grid-template-columns: minmax(0, 1fr); }
+.browse-filters > * { min-width: 0; }
+@media (max-width: 370px) { .agent-launch { padding: 0 12px; gap: 5px; } .agent-launch-more { display: none; } }

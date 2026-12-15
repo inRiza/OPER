@@ -24,7 +24,6 @@ export default function Home() {
   const fresh = [...near].sort((a, b) => a.createdDaysAgo - b.createdDaysAgo).slice(0, 4);
   const popular = [...near].sort((a, b) => provider(b.providerId).completed - provider(a.providerId).completed).slice(0, 4);
   const openNeeds = needs.filter((n) => n.status === "open" && n.areas.some((a) => reach.includes(a)));
-  const counts = Object.fromEntries(CATEGORIES.map((c) => [c.code, near.filter((s) => s.category === c.code).length]));
 
   const go = (text: string) => text.trim() && router.push(`/search?q=${encodeURIComponent(text.trim())}`);
 
@@ -84,7 +83,6 @@ export default function Home() {
                 <img src={`/icons3d/${c.code}.webp`} alt="" width={34} height={34} loading="lazy" />
               </span>
               <span>{c.label.split(/[ /]/)[0]}</span>
-              <span className="cat-sub">{counts[c.code] ? `${counts[c.code]} jasa` : "Belum ada"}</span>
             </Link>
           ))}
         </div>

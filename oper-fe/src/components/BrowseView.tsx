@@ -89,7 +89,7 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
         )}
       </label>
       <button type="button" className="agent-launch" onClick={() => onAgent(q)}>
-        <Sparkles size={17} aria-hidden /> Agen Cari
+        <Sparkles size={17} aria-hidden /> Agen<span className="agent-launch-more"> Cari</span>
       </button>
       </div>
       <div className="browse-row" role="group" aria-label="Kategori">
