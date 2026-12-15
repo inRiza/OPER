@@ -1416,3 +1416,15 @@ body::after { display: none; }
 .browse-filters { grid-template-columns: minmax(0, 1fr); }
 .browse-filters > * { min-width: 0; }
 @media (max-width: 370px) { .agent-launch { padding: 0 12px; gap: 5px; } .agent-launch-more { display: none; } }
+
+/* Foto profil di atas inisial; inisial tetap kelihatan kalau foto gagal dimuat */
+.avatar { position: relative; overflow: hidden; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* Profil penyedia: sampul foto, avatar menumpuk di tepinya */
+.prof-cover { margin-top: 8px; height: 150px; border-radius: var(--r-sheet); overflow: hidden; background: var(--subtle); }
+.prof-cover img { width: 100%; height: 100%; object-fit: cover; }
+.ig-head-cover { margin-top: 0; padding: 0 12px; align-items: flex-start; }
+.ig-head-cover .avatar { margin-top: -42px; box-shadow: 0 0 0 4px var(--paper); border: 0; }
+.ig-head-cover .ig-stats { padding-top: 12px; }
+@media (min-width: 1024px) { .prof-cover { height: 220px; } .ig-head-cover { padding: 0 20px; } .ig-head-cover .avatar { margin-top: -54px; } }

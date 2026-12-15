@@ -11,6 +11,7 @@ import { CatIcon } from "@/components/icons";
 import { ServiceCard } from "@/components/ServiceCard";
 import { Avatar, BackLink, Empty } from "@/components/ui";
 import { seedReviews } from "@/lib/portfolio";
+import { photoFor } from "@/lib/photos";
 import { gallery } from "@/lib/workshots";
 import { useStore } from "@/lib/store";
 
@@ -25,6 +26,9 @@ export default function ProviderProfile() {
   const p = provider(id);
   const services = allServices.filter((s) => s.providerId === id && (own || !isPaused(s.id)));
   const shots = useMemo(() => gallery(id, allServices, myShots, prof), [id, allServices, myShots, prof]);
+  // Sampul: foto unggahan penyedia kalau ada, selain itu foto lebar sesuai kategori jasa pertamanya.
+  const ownPhoto = shots.find((x) => x.kind !== "sample")?.photo;
+  const cover = ownPhoto ?? (services[0] ? photoFor(services[0].category, 5, 1200, 440) : null);
   const replyMin = prof?.replyMin !== undefined ? prof.replyMin : p.replyMin;
   const hasSamples = shots.some((x) => x.kind === "sample");
   const all = useMemo(() => [...reviews.filter((r) => r.providerId === id), ...seedReviews(id)], [reviews, id]);
@@ -43,7 +47,13 @@ export default function ProviderProfile() {
   return (
     <div className="page page-narrow">
       <BackLink />
-      <header className="ig-head">
+      {cover && (
+        <div className="prof-cover" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={cover} alt="" />
+        </div>
+      )}
+      <header className={cover ? "ig-head ig-head-cover" : "ig-head"}>
         <Avatar name={p.name} size={84} />
         <div className="ig-stats">
           <div>
