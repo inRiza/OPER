@@ -1,0 +1,13 @@
+**/node_modules
+**/.next
+**/.env*
+!**/.env.example
+.git
+.github
+.omc
+**/.omc
+docs
+*.mp3
+**/tsconfig.tsbuildinfo
+Dockerfile
+.dockerignore
