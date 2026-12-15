@@ -10,11 +10,13 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    theme_color: "#22302A",
-    background_color: "#ECEBE3",
+    theme_color: "#F5F6F2",
+    background_color: "#F5F6F2",
     icons: [
+      { src: "/brand/icon-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/brand/icon-512.png", sizes: "512x512", type: "image/png" },
+      { src: "/brand/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       { src: "/brand/oper-mark.svg", sizes: "any", type: "image/svg+xml" },
-      { src: "/brand/oper-maskable.svg", sizes: "any", type: "image/svg+xml", purpose: "maskable" },
     ],
     shortcuts: [
       { name: "Cari jasa", url: "/search" },

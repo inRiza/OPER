@@ -143,7 +143,7 @@ export function Steps({ steps }: { steps: { title: string; text: string; icon: R
     return () => clearInterval(t);
   }, [auto, steps.length]);
   return (
-    <ol className="relative grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <ol className="relative grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
       <span aria-hidden className="absolute left-[12.5%] right-[12.5%] top-[43px] hidden h-[2px] rounded bg-line lg:block" />
       <span aria-hidden className="absolute left-[12.5%] top-[43px] hidden h-[2px] rounded bg-moss transition-[width] duration-700 lg:block" style={{ width: `${(i / (steps.length - 1)) * 75}%` }} />
       {steps.map((s, n) => {
@@ -155,15 +155,15 @@ export function Steps({ steps }: { steps: { title: string; text: string; icon: R
                 setAuto(false);
                 setI(n);
               }}
-              className={`relative flex h-full w-full flex-col items-start gap-3 rounded-xl p-4 text-left transition-colors lg:items-center lg:text-center ${state === "current" ? "border border-line bg-white shadow-[0_10px_30px_-12px_#17211c26]" : "border border-transparent hover:bg-white/60"}`}
+              className={`relative flex h-full w-full flex-col items-start gap-2 rounded-xl p-3 text-left sm:gap-3 sm:p-4 transition-colors lg:items-center lg:text-center ${state === "current" ? "border border-line bg-white shadow-[0_10px_30px_-12px_#17211c26]" : "border border-transparent hover:bg-white/60"}`}
               aria-current={state === "current" ? "step" : undefined}
             >
-              <span className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 sm:h-14 sm:w-14 transition-colors ${state === "next" ? "border-line bg-white text-muted" : "border-moss bg-moss text-white"} ${state === "current" ? "shadow-[0_0_0_6px_color-mix(in_srgb,var(--moss)_15%,transparent)]" : ""}`}>
+              <span className={`relative flex h-10 w-10 items-center justify-center rounded-full border-2 sm:h-14 sm:w-14 [&>svg]:h-[18px] [&>svg]:w-[18px] sm:[&>svg]:h-6 sm:[&>svg]:w-6 transition-colors ${state === "next" ? "border-line bg-white text-muted" : "border-moss bg-moss text-white"} ${state === "current" ? "shadow-[0_0_0_6px_color-mix(in_srgb,var(--moss)_15%,transparent)]" : ""}`}>
                 {s.icon}
                 <span className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-lime text-[11px] font-bold leading-none text-forest sm:h-6 sm:w-6 sm:text-[12px]">{n + 1}</span>
               </span>
-              <span className="font-serif text-[17px] sm:text-[19px]">{s.title}</span>
-              <span className="text-[13px] leading-relaxed text-muted sm:text-[14px]">{s.text}</span>
+              <span className="font-serif text-[15px] sm:text-[19px]">{s.title}</span>
+              <span className="text-[12px] leading-snug text-muted sm:text-[14px] sm:leading-relaxed">{s.text}</span>
             </button>
           </li>
         );
@@ -176,7 +176,7 @@ export function FlowTabs({ tabs }: { tabs: { label: string; steps: { title: stri
   const [t, setT] = useState(0);
   return (
     <div>
-      <div className="mb-6 inline-grid grid-cols-2 gap-1 rounded-full bg-white p-1 shadow-[0_1px_2px_#17211c14]" role="tablist" aria-label="Pilih alur">
+      <div className="mb-4 inline-grid grid-cols-2 sm:mb-6 gap-1 rounded-full bg-white p-1 shadow-[0_1px_2px_#17211c14]" role="tablist" aria-label="Pilih alur">
         {tabs.map((x, i) => (
           <button key={x.label} role="tab" aria-selected={t === i} onClick={() => setT(i)} className={`min-h-10 rounded-full px-4 text-[13px] font-semibold transition-colors sm:px-5 sm:text-[14px] ${t === i ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>
             {x.label}
