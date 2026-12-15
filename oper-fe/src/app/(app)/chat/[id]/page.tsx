@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, BadgeCheck, Check, ClipboardList, HandCoins, Info, ShieldAlert, ThumbsDown, ThumbsUp } from "lucide-react";
-import { areaShort, catLabel, rupiah } from "@oper/be/domain";
+import { ArrowUp, BadgeCheck, Check, ClipboardList, HandCoins, Info, ShieldAlert, ShieldCheck, Star, UserRound, Wallet } from "lucide-react";
+import { rupiah } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import type { NeedCard } from "@oper/agent/parse";
 import { parseNeed } from "@oper/agent/parse";
 import { NeedCardView } from "@/components/NeedCard";
 import { Avatar, BackLink, EngineChip, Field, Meta, Sheet, Unknown } from "@/components/ui";
-import { useStore, type Conversation, type Quote } from "@/lib/store";
+import { useStore, type Conversation, type PayMethod, type Quote } from "@/lib/store";
 
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 
@@ -44,6 +44,11 @@ function QuoteCardView({ q, conv, onDecide }: { q: Quote; conv: Conversation; on
           <span>Catatan</span>
           {q.note ? <b>{q.note}</b> : <Unknown>Tidak ada</Unknown>}
         </div>
+        {canDecide && conv.otherProviderId && (
+          <Link href={`/p/${conv.otherProviderId}`} className="link text-sm mt-1">
+            <UserRound size={14} /> Lihat profil, hasil kerja &amp; ulasan dulu
+          </Link>
+        )}
         {canDecide && (
           <div className="grid grid-cols-[auto_1fr] gap-2 mt-2">
             <button className="btn btn-sm" onClick={() => onDecide(false)}>
@@ -61,73 +66,138 @@ function QuoteCardView({ q, conv, onDecide }: { q: Quote; conv: Conversation; on
   );
 }
 
-const STEPS = ["Disepakati", "Dikerjakan", "Selesai", "Dikonfirmasi"];
+const STEPS = ["Disepakati", "Dibayar", "Dikerjakan", "Selesai", "Dikonfirmasi"];
+const TAGS = ["Tepat waktu", "Harga sesuai", "Ramah", "Rapi"];
 
 function JobHero({ c }: { c: Conversation }) {
-  const { moveJob, giveFeedback } = useStore();
+  const { moveJob, payJob, receivePay, confirmJob } = useStore();
+  const [paying, setPaying] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   if (!c.job || c.job.status === "cancelled") return null;
-  const idx = c.job.status === "agreed" ? 0 : c.job.status === "in_progress" ? 1 : c.feedback ? 3 : 2;
-  const pct = [18, 52, 82, 100][idx];
+  const j = c.job;
   const isProvider = c.myRole === "provider";
+  const paid = !!j.pay;
+  const confirmed = !!j.confirmedAt;
+  const idx = confirmed ? 5 : j.status === "done" ? 3 : j.status === "in_progress" ? 2 : paid ? 2 : 1;
+  const amount = j.pay?.amount ?? c.quotes.find((q) => q.status === "accepted")?.price ?? null;
+  const payText = !j.pay
+    ? "Belum dibayar"
+    : j.pay.method === "oper"
+      ? j.pay.status === "released"
+        ? "Lewat Oper · dana dilepas ke penyedia"
+        : "Lewat Oper · dana ditahan sampai dikonfirmasi"
+      : j.pay.status === "received"
+        ? "Bayar langsung · penyedia sudah terima"
+        : "Bayar langsung · menunggu penyedia konfirmasi";
+  const sim = (label: string) => <span className="pill">🧪 {label}</span>;
+
+  let action: React.ReactNode = null;
+  if (!isProvider) {
+    if (!paid) action = <button className="cta cta-sm !w-full" onClick={() => setPaying(true)}><Wallet size={16} /><span>Bayar{amount != null ? ` ${rupiah(amount)}` : ""}</span></button>;
+    else if (j.status === "agreed") action = <button className="btn btn-sm btn-block" onClick={() => moveJob(c.id, "in_progress")}>🧪 Simulasikan: penyedia mulai</button>;
+    else if (j.status === "in_progress") action = <button className="btn btn-sm btn-block" onClick={() => moveJob(c.id, "done")}>🧪 Simulasikan: penyedia selesai</button>;
+    else if (j.status === "done" && !confirmed) action = <button className="cta cta-sm !w-full" onClick={() => setReviewing(true)}><BadgeCheck size={16} /><span>Konfirmasi selesai &amp; beri ulasan</span></button>;
+  } else {
+    if (!paid) action = <div className="text-sm muted">Menunggu peminta membayar. Kamu boleh mulai kalau sepakat bayar di akhir.</div>;
+    else if (j.pay?.method === "direct" && j.pay.status === "marked_paid") action = <button className="cta cta-sm !w-full" onClick={() => receivePay(c.id)}><HandCoins size={16} /><span>Konfirmasi uang diterima</span></button>;
+    if (!action && j.status === "agreed") action = <button className="cta cta-sm !w-full" onClick={() => moveJob(c.id, "in_progress")}>Mulai kerjakan</button>;
+    else if (!action && j.status === "in_progress") action = <button className="cta cta-sm !w-full" onClick={() => moveJob(c.id, "done")}>Tandai selesai</button>;
+    else if (!action && j.status === "done" && !confirmed) action = <div className="text-sm muted">Menunggu peminta mengonfirmasi dan memberi ulasan.</div>;
+    if (!paid && j.status === "agreed") action = (<>{action}<button className="btn btn-sm btn-block" onClick={() => moveJob(c.id, "in_progress")}>Mulai kerjakan</button></>);
+  }
+
   return (
-    <motion.div className="job-hero mt-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+    <motion.div className="job-hero job-panel mt-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       <div className="flex items-center gap-2">
         <p className="eyebrow">
           <span className="live-dot" /> Pekerjaan tercatat
         </p>
-        <span className="ml-auto text-xs muted tabular">{new Date(c.job.agreedAt).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+        <span className="ml-auto text-xs muted tabular">{new Date(j.agreedAt).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
       </div>
-      <div className="proc-track mt-3" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <span style={{ width: `${pct}%` }} />
-      </div>
-      <ol className="steps">
+      <ol className="steps steps-5 mt-3">
         {STEPS.map((s, i) => (
-          <li key={s} data-state={i < idx || idx === 3 ? "done" : i === idx ? "current" : "next"}>
-            <span>{i < idx || idx === 3 ? <Check size={12} strokeWidth={2.5} /> : i + 1}</span>
+          <li key={s} data-state={i < idx ? "done" : i === idx ? "current" : "next"}>
+            <span>{i < idx ? <Check size={12} strokeWidth={2.5} /> : i + 1}</span>
             {s}
           </li>
         ))}
       </ol>
-      <div className="mt-4 grid gap-2">
-        {c.job.status === "agreed" && (
-          <button className={isProvider ? "cta cta-sm !w-full" : "btn btn-sm btn-block"} onClick={() => moveJob(c.id, "in_progress")}>
-            {isProvider ? "Mulai kerjakan" : "🧪 Simulasikan: penyedia mulai"}
-          </button>
-        )}
-        {c.job.status === "in_progress" && (
-          <button className={isProvider ? "cta cta-sm !w-full" : "btn btn-sm btn-block"} onClick={() => moveJob(c.id, "done")}>
-            {isProvider ? "Tandai selesai" : "🧪 Simulasikan: penyedia selesai"}
-          </button>
-        )}
-        {c.job.status === "done" && !c.feedback && !isProvider && <Feedback onDone={(f, r) => giveFeedback(c.id, f, r)} />}
-        {c.job.status === "done" && c.feedback && (
-          <div className="notice notice-safe">
-            <BadgeCheck size={16} className="flex-none" />
-            <span>
-              Terima kasih! Konfirmasi tercatat{c.feedback.recommend ? " dan menambah rekomendasi penyedia" : ""}. Publik hanya melihat agregat.
-            </span>
-          </div>
-        )}
-        {c.job.status === "done" && isProvider && !c.feedback && <div className="text-sm muted">Menunggu konfirmasi peminta.</div>}
+      <div className="pay-row mt-3">
+        <Wallet size={15} className="flex-none" />
+        <span className="flex-1 min-w-0">
+          <b>{amount != null ? rupiah(amount) : "Tarif belum diisi"}</b> <span className="muted">· {payText}</span>
+        </span>
+        {j.pay?.method === "oper" && sim("Sandbox")}
       </div>
+      {action && <div className="mt-3 grid gap-2">{action}</div>}
+      {confirmed && j.review && (
+        <div className="notice notice-safe mt-3">
+          <BadgeCheck size={16} className="flex-none" />
+          <span>
+            Selesai dan dikonfirmasi. Ulasan {"★".repeat(j.review.stars)} {isProvider ? `dari ${c.otherName}` : "kamu"} tampil di profil penyedia.
+          </span>
+        </div>
+      )}
+      <PaySheet open={paying} amount={amount} onClose={() => setPaying(false)} onPay={(m) => (payJob(c.id, m), setPaying(false))} />
+      <ReviewSheet open={reviewing} name={c.otherName} onClose={() => setReviewing(false)} onSend={(r) => (confirmJob(c.id, r), setReviewing(false))} />
     </motion.div>
   );
 }
 
-function Feedback({ onDone }: { onDone: (fulfilled: boolean, recommend: boolean) => void }) {
-  const [ok, setOk] = useState<boolean | null>(null);
+function PaySheet({ open, amount, onClose, onPay }: { open: boolean; amount: number | null; onClose: () => void; onPay: (m: PayMethod) => void }) {
   return (
-    <div className="panel p-3">
-      <b className="text-base block">{ok === null ? "Selesai sesuai kesepakatan?" : "Akan merekomendasikan ke tetangga?"}</b>
-      <div className="grid grid-cols-2 gap-2 mt-2">
-        <button className="btn btn-sm" onClick={() => (ok === null ? setOk(false) : onDone(ok, false))}>
-          <ThumbsDown size={14} /> {ok === null ? "Belum" : "Tidak"}
+    <Sheet open={open} onClose={onClose} label="Bayar" title={<b className="sheet-title">Bayar {amount != null ? rupiah(amount) : ""}</b>}>
+      <div className="sheet-body grid gap-3">
+        <button className="pay-opt" onClick={() => onPay("direct")}>
+          <HandCoins size={20} />
+          <span>
+            <b>Bayar langsung ke penyedia</b>
+            <small>Tunai, transfer, atau QRIS penyedia. Kamu menandai sudah bayar, penyedia mengonfirmasi uang diterima. Keduanya tercatat di chat.</small>
+          </span>
         </button>
-        <button className="btn btn-sm btn-soft" onClick={() => (ok === null ? setOk(true) : onDone(ok, true))}>
-          <ThumbsUp size={14} /> Ya
+        <button className="pay-opt" onClick={() => onPay("oper")}>
+          <ShieldCheck size={20} />
+          <span>
+            <b>Bayar lewat Oper <span className="pill">🧪 Sandbox</span></b>
+            <small>Dana ditahan Oper dan baru dilepas ke penyedia setelah kamu konfirmasi selesai (otomatis 48 jam kalau tidak ada laporan). Tidak ada uang sungguhan di demo.</small>
+          </span>
         </button>
       </div>
-    </div>
+    </Sheet>
+  );
+}
+
+function ReviewSheet({ open, name, onClose, onSend }: { open: boolean; name: string; onClose: () => void; onSend: (r: { stars: number; tags: string[]; comment: string }) => void }) {
+  const [stars, setStars] = useState(5);
+  const [tags, setTags] = useState<string[]>([]);
+  const [comment, setComment] = useState("");
+  return (
+    <Sheet open={open} onClose={onClose} label="Konfirmasi dan ulasan" title={<b className="sheet-title">Pekerjaan {name} sudah selesai?</b>}>
+      <div className="sheet-body grid gap-3">
+        <div className="stars" role="radiogroup" aria-label="Rating">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button key={n} role="radio" aria-checked={stars === n} aria-label={`${n} bintang`} className={n <= stars ? "on" : ""} onClick={() => setStars(n)}>
+              <Star size={30} fill={n <= stars ? "currentColor" : "none"} />
+            </button>
+          ))}
+        </div>
+        <div className="chips-wrap">
+          {TAGS.map((t) => (
+            <button key={t} className="chip chip-sm" aria-pressed={tags.includes(t)} onClick={() => setTags((x) => (x.includes(t) ? x.filter((y) => y !== t) : [...x, t]))}>
+              {t}
+            </button>
+          ))}
+        </div>
+        <Field label="Komentar (opsional)">
+          <textarea className="field" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Cerita singkat untuk tetangga lain" />
+        </Field>
+        <button className="cta" onClick={() => onSend({ stars, tags, comment: comment.trim() })}>
+          <BadgeCheck size={18} />
+          <span>Konfirmasi selesai &amp; kirim ulasan</span>
+        </button>
+        <p className="footnote">Konfirmasi melepas dana kalau kamu bayar lewat Oper. Ulasan tampil di profil penyedia.</p>
+      </div>
+    </Sheet>
   );
 }
 
@@ -170,7 +240,11 @@ export default function ChatRoom() {
         <BackLink href="/chat" />
         <Avatar name={c.otherName} size={36} />
         <div className="min-w-0 flex-1">
-          <b className="block truncate text-md">{c.otherName}</b>
+          {p ? (
+            <Link href={`/p/${p.id}`} className="block truncate text-md font-bold hover:underline">{c.otherName}</Link>
+          ) : (
+            <b className="block truncate text-md">{c.otherName}</b>
+          )}
           <span className="text-xs muted flex items-center gap-1">
             {p?.verified && <BadgeCheck size={12} className="text-[var(--success)]" />}
             {c.myRole === "requester" ? (p ? <Meta items={[`${p.completed} pekerjaan selesai`, `balas ±${p.replyMin ?? "?"} mnt`]} /> : "Penyedia") : "Peminta, dari papan Sekitar"}

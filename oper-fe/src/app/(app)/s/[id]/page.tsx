@@ -93,6 +93,9 @@ export default function ServicePage() {
           <b className="text-md block">{p.name}</b>
           <div className="text-sm muted mb-2">Bergabung {p.joined}</div>
           <TrustBadges p={p} />
+          <Link href={`/p/${p.id}`} className="link text-sm mt-2">
+            Lihat profil, hasil kerja &amp; ulasan
+          </Link>
         </div>
       </div>
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, Crosshair, LoaderCircle, Map as MapIcon, MapPin, Maximize2, Megaphone, MessageSquareText, RotateCcw } from "lucide-react";
+import { ArrowUp, Check, ListFilter, Sparkles, Crosshair, LoaderCircle, Map as MapIcon, MapPin, Maximize2, Megaphone, MessageSquareText, RotateCcw } from "lucide-react";
 import { AREA_CENTER, areaShort, catLabel, distanceKm, isOpenAt, kmText, nearestArea, rupiah, serviceLocation, type LatLng } from "@oper/be/domain";
 import { publicSummary, searchServices, type Filters } from "@oper/be/search";
 import { priceFrom, priceUnit, provider, type Service } from "@oper/be/seed";
@@ -15,6 +15,7 @@ import { EngineChip, Meta, Unknown, cleanTitle } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { suggestQuestion } from "@/lib/sim";
 import { ServiceActions } from "@/components/ServiceActions";
+import { BrowseView } from "@/components/BrowseView";
 import { AgentMsg, AskProposal, AskTurn, type AskTurnData, type Hit } from "@/components/AskFlow";
 
 type Turn =
@@ -52,7 +53,7 @@ function refine(next: Filters, prev: Filters | null): Filters {
 }
 
 
-function AgentView() {
+function AgentView({ onBrowse }: { onBrowse: () => void }) {
   const params = useSearchParams();
   const router = useRouter();
   const { area, set, allServices, model, theme, agentAsk, agentChoose, persona, allConvs, placeOrder, prefs } = useStore();
@@ -311,6 +312,9 @@ function AgentView() {
               <b className="block text-md">Agen Cari</b>
               <span className="text-xs muted">{busy ? "sedang mencari…" : `di sekitar ${place}`}</span>
             </div>
+            <button type="button" className="btn btn-sm" onClick={onBrowse} title="Telusuri manual dengan filter">
+              <ListFilter size={15} /> Telusuri
+            </button>
             {mapNeeded && (
               <button type="button" className="icon-btn" onClick={toMap} aria-label="Tampilkan peta penuh" title="Tampilkan peta penuh">
                 <MapIcon size={17} />
@@ -502,10 +506,41 @@ function HitRow({ h, on, onHover }: { h: Hit; on: boolean; onHover: (n: number |
   );
 }
 
+function SearchModes() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const fromLink = !!(params.get("q") || params.get("cat") || params.get("open"));
+  const [mode, setMode] = useState<"browse" | "agent">(fromLink ? "agent" : "browse");
+  const [seen, setSeen] = useState(fromLink);
+  if (fromLink !== seen) {
+    setSeen(fromLink);
+    if (fromLink) setMode("agent");
+  }
+  if (mode === "agent") return <AgentView onBrowse={() => setMode("browse")} />;
+  return (
+    <div className="page page-narrow">
+      <div className="segmented mode-switch" role="tablist" aria-label="Cara mencari">
+        <button role="tab" aria-selected className="!bg-[var(--surface)] !text-[var(--ink)] !border-[var(--line)]">
+          <ListFilter size={15} /> Telusuri
+        </button>
+        <button role="tab" aria-selected={false} onClick={() => setMode("agent")}>
+          <Sparkles size={15} /> Agen Cari
+        </button>
+      </div>
+      <BrowseView
+        onAgent={(q) => {
+          if (q.trim()) router.replace(`/search?q=${encodeURIComponent(q.trim())}`, { scroll: false });
+          setMode("agent");
+        }}
+      />
+    </div>
+  );
+}
+
 export default function Page() {
   return (
     <Suspense fallback={<div className="skeleton h-40 mt-6" />}>
-      <AgentView />
+      <SearchModes />
     </Suspense>
   );
 }
