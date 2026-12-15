@@ -15,6 +15,18 @@ import { StreetPattern } from "@/components/landing/StreetPattern";
 
 const container = "mx-auto w-full max-w-[1280px] px-5 sm:px-8 lg:px-12";
 
+function Polaroid({ src, caption, tilt, tape = 0, className = "" }: { src: string; caption: string; tilt: number; tape?: number; className?: string }) {
+  return (
+    <figure className={`relative bg-white p-2 pb-1.5 shadow-[0_18px_30px_-18px_#0f2c2099] ring-1 ring-ink/10 ${className}`} style={{ transform: `rotate(${tilt}deg)` }}>
+      <span className="tape" style={{ top: -10, left: "calc(50% - 36px)", ["--tilt" as string]: `${tape}deg` }} />
+      <div className="relative aspect-[4/5] overflow-hidden bg-subtle">
+        <Photo src={src} alt="" />
+      </div>
+      <figcaption className="px-1 pt-1.5 font-hand text-[15px] leading-tight text-ink sm:text-[17px]">{caption}</figcaption>
+    </figure>
+  );
+}
+
 function SectionHead({ title, sub, dark = false }: { title: ReactNode; sub: ReactNode; dark?: boolean }) {
   return (
     <div className="mb-8 grid gap-4 sm:mb-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:items-end lg:gap-16">
@@ -306,6 +318,11 @@ export default function Landing() {
                 </li>
               ))}
             </ul>
+            <div aria-hidden className="relative grid grid-cols-3 gap-3 pt-4 sm:gap-5 lg:col-span-2 lg:mx-auto lg:w-[60%] lg:gap-8">
+              <Polaroid src={photoFor("laundry", 2, 400, 500)} caption="laundry kiloan, sekeloa" tilt={-3} tape={4} />
+              <Polaroid src={photoFor("angkut", 1, 400, 500)} caption="pindahan ke cisitu" tilt={2} tape={-3} className="translate-y-4" />
+              <Polaroid src={photoFor("les", 0, 400, 500)} caption="les kalkulus, dago" tilt={-1.5} tape={2} />
+            </div>
           </div>
         </section>
 
@@ -333,11 +350,15 @@ export default function Landing() {
 
         <section aria-label="Ajakan" className="py-14 sm:py-20">
           <div className={container}>
-            <div className="relative overflow-hidden rounded-[28px] bg-forest text-white">
+            <div className="relative overflow-hidden rounded-[28px] bg-forest text-white lg:min-h-[480px]">
               <StreetPattern tone="dark" />
               <span aria-hidden className="absolute -bottom-24 right-[6%] h-72 w-72 rounded-full bg-lime" />
               <span aria-hidden className="absolute right-[34%] top-10 hidden h-14 w-14 rounded-full bg-stone/80 sm:block" />
-              <div className="relative p-7 sm:p-12 lg:max-w-[62%] lg:p-14">
+              <div aria-hidden className="absolute right-[5%] top-12 hidden w-[32%] max-w-[360px] lg:block">
+                <Polaroid src={photoFor("bersih", 0, 500, 620)} caption="kamar beres sebelum UAS" tilt={4} tape={-4} className="ml-auto w-[66%]" />
+                <Polaroid src={photoFor("servis", 1, 400, 500)} caption="laptop hidup lagi" tilt={-5} tape={3} className="-mt-28 w-[48%]" />
+              </div>
+              <div className="relative p-7 sm:p-12 lg:max-w-[58%] lg:p-14">
                 <h2 className="text-balance font-serif text-[32px] leading-[1.06] tracking-[-0.01em] sm:text-[58px]">Kebutuhanmu, dioper ke tetangga yang bisa.</h2>
                 <p className="mt-5 max-w-md text-[15px] leading-relaxed text-white/75">Masuk dengan akun demo dalam satu klik, atau daftar dan pilih apakah kamu ingin mencari atau menawarkan jasa.</p>
                 <div className="mt-8 flex flex-wrap gap-3">
@@ -347,6 +368,10 @@ export default function Landing() {
                   <Link href="/masuk?mode=daftar" className="ink-sticker inline-flex min-h-12 items-center rounded-full bg-white px-6 text-[15px] font-semibold text-ink">
                     Daftar gratis
                   </Link>
+                </div>
+                <div aria-hidden className="mt-10 grid grid-cols-2 gap-4 pr-6 lg:hidden">
+                  <Polaroid src={photoFor("bersih", 0, 400, 500)} caption="kamar beres" tilt={-3} tape={3} />
+                  <Polaroid src={photoFor("servis", 1, 400, 500)} caption="laptop hidup lagi" tilt={3} tape={-3} className="translate-y-3" />
                 </div>
               </div>
             </div>
