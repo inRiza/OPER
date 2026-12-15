@@ -26,7 +26,7 @@ const subscribeWide = (cb: () => void) => {
 const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false);
 
 export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
-  const { listedServices: allServices, area, reviews, theme } = useStore();
+  const { listedServices: allServices, area, reviews, theme, isFull } = useStore();
   const [active, setActiveN] = useState<number | null>(null);
   const wide = useWide();
   const [q, setQ] = useState("");
@@ -50,11 +50,11 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
       .filter((s) => !cat || s.category === cat)
       .filter((s) => !words.length || words.every((w) => `${s.title} ${s.description} ${provider(s.providerId).name}`.toLowerCase().includes(w)))
       .filter((s) => maxPrice == null || (priceFrom(s) ?? Infinity) <= maxPrice)
-      .filter((s) => !openNow || isOpenAt(s.schedule) === true)
+      .filter((s) => !openNow || (isOpenAt(s.schedule) === true && !isFull(s.id)))
       .filter((s) => !pickup || s.pickup === true)
       .map((s) => ({ s, km: distanceKm(me, serviceLocation(s)), price: priceFrom(s) ?? Infinity, rating: rating(s.providerId) }))
       .sort((a, b) => (sort === "cheap" ? a.price - b.price : sort === "rating" ? b.rating - a.rating || a.km - b.km : a.km - b.km));
-  }, [allServices, area, where, q, cat, maxPrice, openNow, pickup, sort, reviews]);
+  }, [allServices, area, where, q, cat, maxPrice, openNow, pickup, sort, reviews, isFull]);
 
   const filtered = !!(q || cat || maxPrice || openNow || pickup);
   const center = AREA_CENTER[where === "all" ? area : where];

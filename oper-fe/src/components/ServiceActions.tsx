@@ -8,7 +8,8 @@ import { useStore } from "@/lib/store";
 /** Aksi utama sebuah jasa: simpan sebagai preferensi, chat penjual, pesan sekarang. */
 export function ServiceActions({ s, large = false, className = "" }: { s: Service; large?: boolean; className?: string }) {
   const router = useRouter();
-  const { prefs, togglePref, openServiceChat, placeOrder, role, persona } = useStore();
+  const { prefs, togglePref, openServiceChat, placeOrder, role, persona, isFull } = useStore();
+  const full = isFull(s.id);
   const saved = prefs.includes(s.id);
   const mine = s.providerId === "me" || s.providerId === persona.providerId;
   const canBuy = !mine && role === "requester";
@@ -26,13 +27,15 @@ export function ServiceActions({ s, large = false, className = "" }: { s: Servic
           <button
             type="button"
             className={`cta ${large ? "" : "cta-sm"}`}
+            disabled={full}
+            title={full ? "Penyedia menandai penuh hari ini. Chat dulu untuk jadwal lain." : undefined}
             onClick={() => {
               const id = placeOrder(s.id);
               if (id) router.push(`/order/${id}`);
             }}
           >
             <ShoppingBag size={large ? 17 : 15} />
-            <span>Pesan<span className="cta-more"> sekarang</span></span>
+            <span>{full ? "Penuh" : <>Pesan<span className="cta-more"> sekarang</span></>}</span>
           </button>
         </>
       ) : (

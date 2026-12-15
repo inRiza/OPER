@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BadgeCheck, CalendarDays, ChevronRight, LayoutDashboard, ListChecks, Moon, RotateCcw, Store, UserRound, Wrench } from "lucide-react";
+import { BadgeCheck, CalendarDays, ChevronRight, LayoutDashboard, Moon, RotateCcw, Store, UserRound, Wrench } from "lucide-react";
 import { areaLabel } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { ServiceCard } from "@/components/ServiceCard";
@@ -142,16 +142,6 @@ export default function Me() {
             <span className="flex-1">
               <b className="row-title">Tawarkan jasa</b>
               <span className="row-sub">Ceritakan jasamu, AI menyiapkan profilnya</span>
-            </span>
-            <ChevronRight size={16} className="muted" />
-          </Link>
-          <Link href="/status" className="row-link">
-            <span className="row-ico">
-              <ListChecks size={16} />
-            </span>
-            <span className="flex-1">
-              <b className="row-title">Status fitur</b>
-              <span className="row-sub">Mana yang jalan, simulasi, dan rencana</span>
             </span>
             <ChevronRight size={16} className="muted" />
           </Link>

@@ -6,6 +6,7 @@ import { Check, CircleCheck, MessageCircle, MessageSquareText, Send } from "luci
 import { rupiah, type LatLng } from "@oper/be/domain";
 import { provider, type Service } from "@oper/be/seed";
 import { Answer } from "@/components/AssistantPanel";
+import { CompareTable } from "@/components/CompareTable";
 import { Meta, cleanTitle } from "@/components/ui";
 import { useStore, type Quote } from "@/lib/store";
 
@@ -72,7 +73,8 @@ export function AskTurn({ ask, hits, active, onHover, onPick, onCancel, onConfir
     const svc = hits.find((h) => h.n === it.n)?.service;
     const reply = c?.messages.filter((m) => m.from === "them" && m.kind === "text" && m.at >= ask.at).at(-1);
     const quote = c?.quotes.filter((x) => x.from === "them" && x.at >= ask.at).at(-1);
-    return { ...it, conv: c, svc, name: svc ? provider(svc.providerId).name : "Penyedia", reply, quote };
+    const km = hits.find((h) => h.n === it.n)?.km;
+    return { ...it, conv: c, svc, km, name: svc ? provider(svc.providerId).name : "Penyedia", reply, quote };
   });
   const answered = rows.filter((r) => r.quote);
   const all = answered.length === rows.length;
@@ -132,6 +134,8 @@ export function AskTurn({ ask, hits, active, onHover, onPick, onCancel, onConfir
           </li>
         ))}
       </ol>
+
+      {all && rows.length > 1 && <CompareTable rows={rows} question={ask.question} since={ask.at} chosen={ask.chosen} onPick={onPick} />}
 
       {summary && (
         <div className="ai-a">
