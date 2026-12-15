@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Check, ListFilter, Sparkles, Crosshair, LoaderCircle, Map as MapIcon, MapPin, Maximize2, Megaphone, MessageSquareText, RotateCcw } from "lucide-react";
+import { ArrowUp, Check, ListFilter, Crosshair, LoaderCircle, Map as MapIcon, MapPin, Maximize2, Megaphone, MessageSquareText, RotateCcw } from "lucide-react";
 import { AREA_CENTER, areaShort, catLabel, distanceKm, isOpenAt, kmText, nearestArea, rupiah, serviceLocation, type LatLng } from "@oper/be/domain";
 import { publicSummary, searchServices, type Filters } from "@oper/be/search";
 import { priceFrom, priceUnit, provider, type Service } from "@oper/be/seed";
@@ -56,7 +56,7 @@ function refine(next: Filters, prev: Filters | null): Filters {
 function AgentView({ onBrowse }: { onBrowse: () => void }) {
   const params = useSearchParams();
   const router = useRouter();
-  const { area, set, allServices, model, theme, agentAsk, agentChoose, persona, allConvs, placeOrder, prefs } = useStore();
+  const { area, set, allServices, listedServices, model, theme, agentAsk, agentChoose, persona, allConvs, placeOrder, prefs } = useStore();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,7 +128,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
       await sleep(Math.max(0, T.think - (Date.now() - t0)));
       patch(aid, { step: 1, filters });
 
-      const top: Hit[] = searchServices(allServices, filters, area)
+      const top: Hit[] = searchServices(listedServices, filters, area)
         .map((r) => {
           const loc = serviceLocation(r.service);
           return { service: r.service, loc, km: distanceKm(me, loc), n: 0 };
@@ -171,7 +171,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
         setBusy(false);
       }
     },
-    [busy, turns, place, model, allServices, area, me, prefs, prefBoost],
+    [busy, turns, place, model, listedServices, area, me, prefs, prefBoost],
   );
 
   useEffect(() => {
@@ -518,15 +518,7 @@ function SearchModes() {
   }
   if (mode === "agent") return <AgentView onBrowse={() => setMode("browse")} />;
   return (
-    <div className="page page-narrow">
-      <div className="segmented mode-switch" role="tablist" aria-label="Cara mencari">
-        <button role="tab" aria-selected className="!bg-[var(--surface)] !text-[var(--ink)] !border-[var(--line)]">
-          <ListFilter size={15} /> Telusuri
-        </button>
-        <button role="tab" aria-selected={false} onClick={() => setMode("agent")}>
-          <Sparkles size={15} /> Agen Cari
-        </button>
-      </div>
+    <div className="page page-browse">
       <BrowseView
         onAgent={(q) => {
           if (q.trim()) router.replace(`/search?q=${encodeURIComponent(q.trim())}`, { scroll: false });

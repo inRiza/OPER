@@ -36,6 +36,12 @@ export type Conversation = {
 
 export type User = { name: string; email: string; role: Role; demo: boolean };
 /** Rencana peminta: kebutuhan yang dijadwalkan sebelum mencari penyedia. */
+/** Foto hasil kerja yang diunggah penyedia sendiri (disimpan di perangkat untuk prototipe). */
+export type WorkShot = { id: string; providerId: string; serviceId: string | null; convId: string | null; caption: string; img: string; at: number };
+/** Pengaturan halaman penyedia: bio, jam balas, foto contoh yang disembunyikan, foto yang disematkan. */
+export type ProfileEdit = { bio?: string; replyMin?: number | null; hideSamples?: boolean; pinned?: string[] };
+export type ServicePatch = Partial<Pick<Service, "title" | "description" | "areas" | "packages" | "pickup" | "terms">> & { paused?: boolean; removed?: boolean };
+
 export type Plan = { id: string; title: string; category: string | null; date: string; time: string | null; budget: number | null; note: string | null; weekly: boolean; done: boolean; at: number };
 
 type State = {
@@ -53,6 +59,10 @@ type State = {
   offeredNeeds: string[];
   reviews: Review[];
   plans: Plan[];
+  svcPatch: Record<string, ServicePatch>;
+  shots: WorkShot[];
+  profiles: Record<string, ProfileEdit>;
+  replies: Record<string, string>;
 };
 
 const PERSONA: Record<Role, { name: string; providerId: string | null; area: AreaCode }> = {
@@ -64,7 +74,7 @@ const KEY = "oper:v1";
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function initial(): State {
-  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [], reviews: [], plans: [] };
+  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [], reviews: [], plans: [], svcPatch: {}, shots: [], profiles: {}, replies: {} };
 }
 
 type Ctx = ReturnType<typeof useOperState>;
@@ -109,7 +119,26 @@ function useOperState() {
   }, [toastMsg]);
 
   const persona = { ...PERSONA[s.role], name: s.user && !s.user.demo ? s.user.name : PERSONA[s.role].name };
-  const allServices = useMemo(() => [...s.myServices, ...SERVICES], [s.myServices]);
+  const svcPatch = useMemo(() => s.svcPatch ?? {}, [s.svcPatch]);
+  // Semua jasa yang masih ada (termasuk yang dijeda) dengan suntingan penyedia diterapkan.
+  const allServices = useMemo(
+    () =>
+      [...s.myServices, ...SERVICES]
+        .filter((x) => !svcPatch[x.id]?.removed)
+        .map((x) => {
+          const p = svcPatch[x.id];
+          if (!p) return x;
+          const { paused: _p, removed: _r, ...edit } = p;
+          void _p;
+          void _r;
+          return { ...x, ...edit };
+        }),
+    [s.myServices, svcPatch],
+  );
+  const isPaused = useCallback((id: string) => !!svcPatch[id]?.paused, [svcPatch]);
+  // Jasa yang tampil di pencarian, beranda, dan Agen Cari: yang dijeda disembunyikan.
+  const listedServices = useMemo(() => allServices.filter((x) => !svcPatch[x.id]?.paused), [allServices, svcPatch]);
+  const myProviderId = persona.providerId ?? "me";
   const myProviderServices = useMemo(
     () => allServices.filter((x) => x.providerId === "me" || (persona.providerId && x.providerId === persona.providerId)),
     [allServices, persona.providerId],
@@ -371,7 +400,7 @@ function useOperState() {
       const need: Need = { id, author: PERSONA[s.role].name, mine: true, category: card.category, text: card.text, areas: card.areas.length ? card.areas : [s.area], routeFrom: card.routeFrom, routeTo: card.routeTo, neededText: card.neededText, duration: card.duration, budget: card.budget, createdAt: Date.now(), offers: 0, status: "open" };
       setS((cur) => ({ ...cur, needs: [need, ...cur.needs] }));
       const reach = withNeighbors(need.areas);
-      const matches = allServices.filter((x) => x.providerId !== "me" && (!card.category || x.category === card.category) && x.areas.some((a) => reach.includes(a))).filter((x, i, arr) => arr.findIndex((y) => y.providerId === x.providerId) === i).slice(0, 2);
+      const matches = listedServices.filter((x) => x.providerId !== "me" && (!card.category || x.category === card.category) && x.areas.some((a) => reach.includes(a))).filter((x, i, arr) => arr.findIndex((y) => y.providerId === x.providerId) === i).slice(0, 2);
       matches.forEach((svc, i) => {
         later(3500 + i * 3500, () => {
           const p = provider(svc.providerId);
@@ -396,7 +425,7 @@ function useOperState() {
       });
       return id;
     },
-    [s.role, s.area, allServices, later, toast],
+    [s.role, s.area, listedServices, later, toast],
   );
 
   const offerHelp = useCallback(
@@ -418,6 +447,24 @@ function useOperState() {
     const id = `s-me-${uid()}`;
     setS((cur) => ({ ...cur, myServices: [{ ...svc, id, providerId: "me", createdDaysAgo: 0 }, ...cur.myServices] }));
     return id;
+  }, []);
+
+  const patchService = useCallback((id: string, patch: ServicePatch) => {
+    setS((cur) => ({ ...cur, svcPatch: { ...(cur.svcPatch ?? {}), [id]: { ...(cur.svcPatch ?? {})[id], ...patch } } }));
+  }, []);
+  const addShot = useCallback((shot: Omit<WorkShot, "id" | "at">) => {
+    const id = `shot-${uid()}`;
+    setS((cur) => ({ ...cur, shots: [{ ...shot, id, at: Date.now() }, ...(cur.shots ?? [])] }));
+    return id;
+  }, []);
+  const removeShot = useCallback((id: string) => {
+    setS((cur) => ({ ...cur, shots: (cur.shots ?? []).filter((x) => x.id !== id) }));
+  }, []);
+  const editProfile = useCallback((providerId: string, patch: ProfileEdit) => {
+    setS((cur) => ({ ...cur, profiles: { ...(cur.profiles ?? {}), [providerId]: { ...(cur.profiles ?? {})[providerId], ...patch } } }));
+  }, []);
+  const replyReview = useCallback((reviewId: string, text: string) => {
+    setS((cur) => ({ ...cur, replies: { ...(cur.replies ?? {}), [reviewId]: text } }));
   }, []);
 
   const setView = useCallback((id: string | null) => {
@@ -505,8 +552,8 @@ function useOperState() {
   const unread = visibleConvs.reduce((a, c) => a + c.unread, 0);
 
   return {
-    ...s, plans: s.plans ?? [], ready, persona, allServices, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
-    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, publishService, setView, reset,
+    ...s, plans: s.plans ?? [], svcPatch, shots: s.shots ?? [], profiles: s.profiles ?? {}, replies: s.replies ?? {}, ready, persona, allServices, listedServices, isPaused, myProviderId, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
+    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, agentAsk, agentChoose, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, publishService, patchService, addShot, removeShot, editProfile, replyReview, setView, reset,
     providers: PROVIDERS,
   };
 }

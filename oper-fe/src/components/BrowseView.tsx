@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { Megaphone, Search, Sparkles, X } from "lucide-react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { Map as MapIcon, Megaphone, Search, Sparkles, X } from "lucide-react";
 import { AREAS, AREA_CENTER, CATEGORIES, distanceKm, isOpenAt, serviceLocation, type AreaCode, type CategoryCode } from "@oper/be/domain";
 import { EMPTY_FILTERS, searchServices } from "@oper/be/search";
 import { priceFrom, provider } from "@oper/be/seed";
 import { CatIcon } from "@/components/icons";
+import { ResultsMap, type Pin } from "@/components/ResultsMap";
 import { ServiceCard } from "@/components/ServiceCard";
 import { Empty } from "@/components/ui";
 import { seedReviews } from "@/lib/portfolio";
@@ -15,8 +16,19 @@ import { useStore } from "@/lib/store";
 type Sort = "near" | "cheap" | "rating";
 const PRICES = [10000, 25000, 50000, 100000];
 
+const WIDE = "(min-width: 1200px)";
+const subscribeWide = (cb: () => void) => {
+  const m = window.matchMedia(WIDE);
+  m.addEventListener("change", cb);
+  return () => m.removeEventListener("change", cb);
+};
+/** Peta hanya dipasang di layar lebar; di HP elemen peta tidak dirender sama sekali. */
+const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false);
+
 export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
-  const { allServices, area, reviews } = useStore();
+  const { listedServices: allServices, area, reviews, theme } = useStore();
+  const [active, setActiveN] = useState<number | null>(null);
+  const wide = useWide();
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<CategoryCode | null>(null);
   const [where, setWhere] = useState<AreaCode | "all">(area);
@@ -44,11 +56,29 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
       .sort((a, b) => (sort === "cheap" ? a.price - b.price : sort === "rating" ? b.rating - a.rating || a.km - b.km : a.km - b.km));
   }, [allServices, area, where, q, cat, maxPrice, openNow, pickup, sort, reviews]);
 
-  const active = !!(q || cat || maxPrice || openNow || pickup);
+  const filtered = !!(q || cat || maxPrice || openNow || pickup);
+  const center = AREA_CENTER[where === "all" ? area : where];
+  const pins: Pin[] = useMemo(
+    () =>
+      results
+        .map((r, i) => ({ ...r, n: i + 1 }))
+        .filter((r) => r.km <= 4)
+        .slice(0, 20)
+        .map(({ s, n }) => { const loc = serviceLocation(s); return { n, id: s.id, lat: loc.lat, lng: loc.lng, title: s.title }; }),
+    [results],
+  );
+  const onMap = new Set(pins.map((p) => p.n));
+  const pick = (n: number) => {
+    setActiveN(n);
+    const id = results[n - 1]?.s.id;
+    if (id) document.getElementById(`svc-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
   const clear = () => (setQ(""), setCat(null), setMaxPrice(null), setOpenNow(false), setPickup(false));
 
   return (
+    <div className="browse-layout">
     <div className="browse-filters">
+      <div className="browse-top">
       <label className="browse-search">
         <Search size={18} className="muted flex-none" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari jasa atau nama penyedia" aria-label="Cari jasa" enterKeyHint="search" />
@@ -58,6 +88,10 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
           </button>
         )}
       </label>
+      <button type="button" className="agent-launch" onClick={() => onAgent(q)}>
+        <Sparkles size={17} aria-hidden /> Agen Cari
+      </button>
+      </div>
       <div className="browse-row" role="group" aria-label="Kategori">
         <button className="chip chip-sm" aria-pressed={!cat} onClick={() => setCat(null)}>
           Semua
@@ -99,14 +133,11 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
       </div>
       <div className="flex items-center gap-2 text-sm">
         <span className="muted">{results.length} jasa</span>
-        {active && (
+        {filtered && (
           <button className="link" onClick={clear}>
             Hapus filter
           </button>
         )}
-        <button className="link ml-auto" onClick={() => onAgent(q)}>
-          <Sparkles size={14} /> Bingung? Tanya Agen Cari
-        </button>
       </div>
       {results.length === 0 ? (
         <Empty icon={<Search size={24} />} title="Belum ada jasa yang cocok">
@@ -121,11 +152,23 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
         </Empty>
       ) : (
         <div className="list">
-          {results.map(({ s }) => (
-            <ServiceCard key={s.id} s={s} compact />
+          {results.map(({ s }, i) => (
+            <div key={s.id} id={`svc-${s.id}`} className={`browse-hit${active === i + 1 ? " on" : ""}`} onMouseEnter={() => setActiveN(i + 1)}>
+              {onMap.has(i + 1) && <span className="browse-num" aria-hidden>{i + 1}</span>}
+              <ServiceCard s={s} compact />
+            </div>
           ))}
         </div>
       )}
+    </div>
+    {wide && (
+    <aside className="browse-map" aria-label="Peta hasil">
+      <div className="browse-map-head">
+        <MapIcon size={15} /> {pins.length} jasa dalam 4 km dari {where === "all" ? "lokasimu" : AREAS.find((a) => a.code === where)?.label ?? where}
+      </div>
+      <ResultsMap user={center} pins={pins} phase="found" routes={false} active={active} onPick={pick} dark={theme === "dark"} />
+    </aside>
+    )}
     </div>
   );
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowRight, ChevronRight, MapPin, Megaphone, MessageSquareText } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronRight, MapPin, Megaphone, MessageSquareText } from "lucide-react";
 import { AREAS, CATEGORIES, areaLabel, areaShort, isOpenAt, nearestArea, withNeighbors } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { CatIcon } from "@/components/icons";
@@ -14,7 +14,8 @@ import { useStore } from "@/lib/store";
 
 export default function Home() {
   const router = useRouter();
-  const { area, set, allServices, role, needs } = useStore();
+  const { area, set, listedServices: allServices, role, needs, plans } = useStore();
+  const todo = plans.filter((x) => !x.done).length;
   const [q, setQ] = useState("");
   const [pick, setPick] = useState(false);
   const reach = useMemo(() => withNeighbors([area]), [area]);
@@ -82,6 +83,19 @@ export default function Home() {
         </span>
         <ArrowRight size={18} className="muted" />
       </Link>
+
+      {role === "requester" && (
+        <Link href="/agenda" className="promo lg:!hidden">
+          <span className="row-ico !w-10 !h-10">
+            <CalendarDays size={18} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <b className="row-title">{todo ? `${todo} rencana minggu ini` : "Rencanakan kebutuhan minggu ini"}</b>
+            <span className="row-sub">Agenda: catat dulu, cari penyedianya saat waktunya dekat.</span>
+          </span>
+          <ArrowRight size={18} className="muted" />
+        </Link>
+      )}
 
       {openNow.length > 0 && (
         <section className="section">

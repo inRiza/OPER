@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BadgeCheck, ChevronRight, ListChecks, Moon, RotateCcw, Store, UserRound, Wrench } from "lucide-react";
+import { BadgeCheck, CalendarDays, ChevronRight, LayoutDashboard, ListChecks, Moon, RotateCcw, Store, UserRound, Wrench } from "lucide-react";
 import { areaLabel } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { ServiceCard } from "@/components/ServiceCard";
@@ -11,7 +11,8 @@ import { useState } from "react";
 import { useStore, type Role } from "@/lib/store";
 
 export default function Me() {
-  const { role, set, persona, area, theme, myProviderServices, allConvs, reset, toast, orders, prefs, allServices } = useStore();
+  const { role, set, persona, area, theme, myProviderServices, allConvs, reset, toast, orders, prefs, allServices, plans } = useStore();
+  const planCount = plans.filter((x) => !x.done).length;
   const prefServices = allServices.filter((x) => prefs.includes(x.id));
   const p = persona.providerId ? provider(persona.providerId) : null;
   const jobs = allConvs.filter((c) => c.myRole === role && c.job);
@@ -112,6 +113,28 @@ export default function Me() {
 
       <section className="section">
         <div className="card overflow-hidden">
+          {(role === "provider" || myProviderServices.length > 0) && (
+            <Link href="/me/kelola" className="row-link">
+              <span className="row-ico">
+                <LayoutDashboard size={16} />
+              </span>
+              <span className="flex-1">
+                <b className="row-title">Kelola halaman penyedia</b>
+                <span className="row-sub">Edit jasa & tarif, unggah hasil kerja, balas ulasan</span>
+              </span>
+              <ChevronRight size={16} className="muted" />
+            </Link>
+          )}
+          <Link href="/agenda" className="row-link">
+            <span className="row-ico">
+              <CalendarDays size={16} />
+            </span>
+            <span className="flex-1">
+              <b className="row-title">Agenda</b>
+              <span className="row-sub">{planCount ? `${planCount} rencana belum selesai` : "Catat kebutuhan minggu ini"}</span>
+            </span>
+            <ChevronRight size={16} className="muted" />
+          </Link>
           <Link href="/me/services/new" className="row-link">
             <span className="row-ico">
               <Store size={16} />
