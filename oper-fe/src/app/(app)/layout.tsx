@@ -16,7 +16,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, [ready, user, path, router]);
 
   useEffect(() => {
-    if (ready) document.documentElement.dataset.theme = theme;
+    if (!ready) return;
+    document.documentElement.dataset.theme = theme;
+    // Warna bilah browser HP ikut tema app, bukan tema sistem.
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", theme === "dark" ? "#111714" : "#F5F6F2"));
   }, [ready, theme]);
 
   if (!ready || !user)
