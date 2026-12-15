@@ -1463,3 +1463,19 @@ a.cmp-cell:hover { text-decoration: underline; text-underline-offset: 2px; }
 .contact-card .btn { flex: none; }
 .job-links { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; }
 .job-links .link { color: var(--muted); }
+
+/* Sinkron live: status sambungan, pesan yang belum terkirim, spinner */
+.spin { width: 14px; height: 14px; flex: none; display: inline-block; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; vertical-align: -2px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
+.live-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--surface-2, rgba(0,0,0,.04)); color: var(--muted); }
+.live-chip i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.live-chip.ok { color: var(--success); }
+.live-chip.off { color: var(--warning); }
+.live-chip .spin { width: 11px; height: 11px; border-width: 1.5px; }
+.bubble[data-pending] { opacity: .7; }
+.bubble[data-pending] time { font-style: italic; }
+[data-busy] button { pointer-events: none; opacity: .65; }
+.sync-note { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.order-req { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--brand-soft); }
+@media (max-width: 520px) { .order-req { flex-wrap: wrap; } .order-req > .flex { width: 100%; justify-content: flex-end; } }

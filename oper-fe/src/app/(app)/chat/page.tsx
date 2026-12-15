@@ -20,7 +20,7 @@ const preview = (c: Conv) => {
 const JOB = { agreed: "Disepakati", in_progress: "Dikerjakan", done: "Selesai", cancelled: "Batal" } as const;
 
 export default function ChatList() {
-  const { convs, allServices, role } = useStore();
+  const { convs, allServices, role, liveStatus, ready } = useStore();
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | "unread" | "jobs">("all");
   const unreadCount = convs.filter((c) => c.unread > 0).length;
@@ -40,7 +40,14 @@ export default function ChatList() {
       <h1 className="h1">Chat</h1>
       <p>{role === "requester" ? "Percakapan dengan penyedia jasa." : "Percakapan dengan peminta yang kamu bantu."}</p>
 
-      {convs.length === 0 ? (
+      {(!ready || liveStatus === "loading") && convs.length === 0 ? (
+        <div className="mt-6 grid gap-2" aria-busy="true">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="skeleton h-16" />
+          ))}
+          <p className="text-sm muted text-center mt-1">Memuat percakapan…</p>
+        </div>
+      ) : convs.length === 0 ? (
         <div className="mt-6">
           <Empty icon={<MessageCircle size={26} />} title="Belum ada percakapan">
             <p className="muted text-base mt-2 mb-4">{role === "requester" ? "Buka profil jasa lalu tekan Chat, atau posting kebutuhan." : "Buka tab Sekitar lalu tekan Tawarkan bantuan."}</p>
