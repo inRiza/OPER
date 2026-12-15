@@ -8,11 +8,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { initials, rupiah } from "@oper/be/domain";
 import type { Provider } from "@oper/be/seed";
+import { faceFor } from "@/lib/avatars";
 
 export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
+  const face = faceFor(name, Math.min(240, Math.round(size * 2)));
   return (
     <span className="avatar" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}>
       {initials(name)}
+      {face && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={face} alt="" loading="lazy" decoding="async" onError={(e) => (e.currentTarget.style.display = "none")} />
+      )}
     </span>
   );
 }
