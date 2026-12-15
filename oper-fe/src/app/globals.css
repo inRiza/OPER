@@ -1428,3 +1428,11 @@ body::after { display: none; }
 .ig-head-cover .avatar { margin-top: -42px; box-shadow: 0 0 0 4px var(--paper); border: 0; }
 .ig-head-cover .ig-stats { padding-top: 12px; }
 @media (min-width: 1024px) { .prof-cover { height: 220px; } .ig-head-cover { padding: 0 20px; } .ig-head-cover .avatar { margin-top: -54px; } }
+
+/* Ponsel demo landing: ikut UI app (kolom cari + Agen Cari, tab bar 5 item) */
+.dp-searchrow { display: flex; gap: 6px; margin-top: 12px; align-items: stretch; }
+.dp-searchrow .dp-search { flex: 1; min-width: 0; margin-top: 0; border-radius: 12px; }
+.dp-agent-btn { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; border-radius: 999px; background: var(--lime); color: #17211c; border: 1.2px solid #17211c; box-shadow: 2px 2px 0 #17211c; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.dp-tabs { grid-template-columns: repeat(5, 1fr); padding: 8px 8px 22px; }
+.dp-tabs span { position: relative; font-size: 9px; }
+.dp-tabs .on::before { content: ""; position: absolute; top: -9px; width: 20px; height: 2px; border-radius: 2px; background: #1f6e4a; }

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { BadgeCheck, BatteryFull, CalendarDays, Check, ChevronLeft, ClipboardList, HandCoins, Home, List, Map as MapIcon, MessageCircle, Newspaper, Search, Signal, SlidersHorizontal, Star, User, Wifi } from "lucide-react";
+import { BadgeCheck, BatteryFull, Check, ChevronLeft, ClipboardList, HandCoins, Home, List, Map as MapIcon, MessageCircle, Newspaper, Search, Signal, Sparkles, Star, User, Wifi } from "lucide-react";
 import { AREA_CENTER, distanceKm, rupiah, serviceLocation } from "@oper/be/domain";
 import { SERVICES, priceFrom, priceUnit, provider } from "@oper/be/seed";
 import { Mark } from "@/components/Logo";
-import { photoFor } from "@/lib/photos";
+import { faceFor } from "@/lib/avatars";
 
 const QUERY = "laundry antar-jemput";
 const ME = AREA_CENTER.sekeloa;
@@ -103,15 +103,28 @@ export function DemoPhone() {
   );
 }
 
-function Header({ title, back = false, right }: { title: string; back?: boolean; right?: ReactNode }) {
+function Header({ title, back = false, right, face }: { title: string; back?: boolean; right?: ReactNode; face?: string }) {
   return (
     <div className="flex items-center justify-between">
       <span className="flex min-w-0 items-center gap-2">
         {back ? <ChevronLeft size={18} className="-ml-1 shrink-0" /> : <Mark size={22} />}
+        {face && <Face name={face} size={26} />}
         <b className="truncate text-[15px] tracking-[-0.02em]">{title}</b>
       </span>
-      {right ?? <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-[10px] font-bold text-brand-lo">SA</span>}
+      {right ?? <Face name="Sari" size={28} />}
     </div>
+  );
+}
+
+function Face({ name, size }: { name: string; size: number }) {
+  const src = faceFor(name, size * 2);
+  return src ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} />
+  ) : (
+    <span className="grid shrink-0 place-items-center rounded-full bg-brand-soft text-[10px] font-bold text-brand-lo" style={{ width: size, height: size }}>
+      {name.slice(0, 2).toUpperCase()}
+    </span>
   );
 }
 
@@ -125,13 +138,17 @@ function SearchScene({ t }: { t: number }) {
   return (
     <>
       <Header title="Cari jasa" />
-      <div className="dp-search">
-        <Search size={14} className="text-muted" />
-        <span className="min-w-0 flex-1 truncate">
-          {QUERY.slice(0, n)}
-          {!typed && <span className="lp-caret" />}
+      <div className="dp-searchrow">
+        <div className="dp-search">
+          <Search size={14} className="text-muted" />
+          <span className="min-w-0 flex-1 truncate">
+            {QUERY.slice(0, n)}
+            {!typed && <span className="lp-caret" />}
+          </span>
+        </div>
+        <span className="dp-agent-btn">
+          <Sparkles size={12} /> Agen Cari
         </span>
-        <SlidersHorizontal size={14} className="text-muted" />
       </div>
       <div className="dp-chips">
         <span className={typed ? "on" : ""}>Antar-jemput</span>
@@ -147,8 +164,7 @@ function SearchScene({ t }: { t: number }) {
       <ul className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2">
         {RESULTS.map((r, k) => (
           <li key={r.s.id} className={`dp-card ${typed ? "in" : ""}`} style={{ transitionDelay: `${k * 90}ms` }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photoFor("laundry", r.i + 1, 120)} alt="" className="h-12 w-12 shrink-0 rounded-[10px] object-cover" />
+            <Face name={r.p.name} size={40} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-bold leading-tight">{r.s.title}</p>
               <p className="mt-0.5 flex items-center gap-1 text-[10.5px] text-muted">
@@ -207,8 +223,7 @@ function MapScene({ t }: { t: number }) {
         })}
         <div className={`dp-sheet ${picked ? "in" : ""}`}>
           <div className="flex items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photoFor("laundry", PICK.i + 1, 120)} alt="" className="h-10 w-10 shrink-0 rounded-[9px] object-cover" />
+            <Face name={PICK.p.name} size={36} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[11.5px] font-bold leading-tight">{PICK.s.title}</p>
               <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted">
@@ -238,6 +253,7 @@ function ChatScene({ t }: { t: number }) {
     <>
       <Header
         title={PICK.p.name}
+        face={PICK.p.name}
         back
         right={<span className={`dp-status-pill ${accepted ? "ok" : ""}`}>{accepted ? "Disepakati" : "Tanya-tanya"}</span>}
       />
@@ -315,7 +331,6 @@ const TABS = [
   { icon: Search, label: "Cari" },
   { icon: Newspaper, label: "Sekitar" },
   { icon: MessageCircle, label: "Chat" },
-  { icon: CalendarDays, label: "Agenda" },
   { icon: User, label: "Saya" },
 ];
 
