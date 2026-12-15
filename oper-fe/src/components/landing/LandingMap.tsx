@@ -65,7 +65,7 @@ export function LandingMap({ decor = false }: { decor?: boolean }) {
     });
   }, [sel]);
 
-  if (decor) return <div ref={box} className="lm lm-decor absolute inset-0" aria-hidden />;
+  if (decor) return <div ref={box} className="lm lm-decor lm-paper absolute inset-0" aria-hidden />;
   return (
     <div className="relative overflow-hidden rounded-[28px] border border-line bg-subtle">
       <div ref={box} className="lm h-[420px] w-full sm:h-[520px]" aria-label="Peta jasa di sekitar Sekeloa" role="region" />

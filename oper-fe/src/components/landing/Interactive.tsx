@@ -96,7 +96,7 @@ export function LandingHeader() {
           <Link href="/masuk" className="hidden min-h-10 items-center rounded-full px-4 text-[14px] font-semibold text-ink hover:bg-black/5 sm:inline-flex">
             Masuk
           </Link>
-          <Link href="/masuk?mode=daftar" className="hidden min-h-10 items-center rounded-full bg-ink px-5 text-[14px] font-semibold text-white transition-colors hover:bg-moss sm:inline-flex">
+          <Link href="/masuk?mode=daftar" className="hidden min-h-10 items-center rounded-full bg-lime px-5 text-[14px] font-semibold text-ink ink-sticker hover:bg-[#e0ea78] sm:inline-flex">
             Daftar gratis
           </Link>
           <button type="button" aria-label={open ? "Tutup menu" : "Buka menu"} aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-ink hover:bg-black/5 lg:hidden">
@@ -144,8 +144,8 @@ export function Steps({ steps }: { steps: { title: string; text: string; icon: R
   }, [auto, steps.length]);
   return (
     <ol className="relative grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <span aria-hidden className="absolute left-[8%] right-[8%] top-[39px] hidden h-[2px] rounded bg-line lg:block" />
-      <span aria-hidden className="absolute left-[8%] top-[39px] hidden h-[2px] rounded bg-moss transition-[width] duration-700 lg:block" style={{ width: `${(i / (steps.length - 1)) * 84}%` }} />
+      <span aria-hidden className="absolute left-[12.5%] right-[12.5%] top-[43px] hidden h-[2px] rounded bg-line lg:block" />
+      <span aria-hidden className="absolute left-[12.5%] top-[43px] hidden h-[2px] rounded bg-moss transition-[width] duration-700 lg:block" style={{ width: `${(i / (steps.length - 1)) * 75}%` }} />
       {steps.map((s, n) => {
         const state = n < i ? "done" : n === i ? "current" : "next";
         return (
@@ -162,7 +162,7 @@ export function Steps({ steps }: { steps: { title: string; text: string; icon: R
                 {s.icon}
                 <span className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full bg-lime text-[11px] font-bold leading-none text-forest sm:h-6 sm:w-6 sm:text-[12px]">{n + 1}</span>
               </span>
-              <span className="text-[16px] font-bold tracking-[-0.01em] sm:text-[17px]">{s.title}</span>
+              <span className="font-serif text-[17px] sm:text-[19px]">{s.title}</span>
               <span className="text-[13px] leading-relaxed text-muted sm:text-[14px]">{s.text}</span>
             </button>
           </li>

@@ -137,8 +137,8 @@
   --color-street: #ffffff;
   --color-kertas: #f5f6f2;
   --font-sans: var(--font-app);
-  --font-serif: var(--font-app), system-ui, sans-serif;
-  --font-hand: var(--font-app), system-ui, sans-serif;
+  --font-serif: var(--ff-serif), Georgia, serif;
+  --font-hand: var(--ff-hand), "Comic Sans MS", cursive;
   --font-mono: var(--font-geist-mono);
 
   --text-xs: 12px;
@@ -1087,9 +1087,10 @@ html::-webkit-scrollbar-thumb:active { background-color: var(--lime); }
 body::after { display: none; }
 @layer base { ::selection { background: var(--brand-tint); color: var(--ink); } :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; } }
 
-.font-serif, .h1, .section-title, .sheet-title, .serif, .wordmark, .top-title { font-weight: 700; letter-spacing: -0.025em; }
-.hand, .kcard-head { font-weight: 600; letter-spacing: 0; }
-.wordmark { font-weight: 800; letter-spacing: -0.04em; }
+.font-serif, .h1, .serif, .wordmark { font-weight: 400; letter-spacing: -0.01em; }
+.section-title, .sheet-title, .top-title { font-family: var(--font-app); font-weight: 700; letter-spacing: -0.02em; }
+.kcard-head { font-family: var(--font-app); font-weight: 600; letter-spacing: 0; }
+.top-title { font-family: var(--font-serif); font-weight: 400; letter-spacing: -0.01em; }
 .cta { border: 0; box-shadow: none; border-radius: 999px; }
 .cta:not(:disabled):hover { background: var(--brand-lo); }
 .cta:not(:disabled):active { transform: scale(0.98); box-shadow: none; }
@@ -1145,7 +1146,7 @@ body::after { display: none; }
 .slot-card.plan { border-left-color: var(--lime); }
 .log-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line-2); font-size: 14px; }
 .log-ico { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--subtle); color: var(--ink-soft); }
-.seg { display: inline-grid; grid-auto-flow: column; gap: 4px; padding: 4px; border-radius: 999px; background: var(--subtle); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: var(--subtle); }
 .seg button { min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .seg button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
 .tabbar { grid-template-columns: repeat(6, 1fr); }
@@ -1193,3 +1194,14 @@ body::after { display: none; }
 @media (prefers-reduced-motion: reduce) { .dp-card, .dp-agent { transition: none; } }
 .lm-decor { z-index: 0; }
 .lm-decor .leaflet-control-attribution { font-size: 9px; }
+
+/* Fusion identitas (15 Des): stiker bergaris tinta, tiket peta, selotip */
+.ink-sticker { border: 1.5px solid #17211c; box-shadow: 3px 3px 0 #17211c; transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out), background 150ms ease; }
+.ink-sticker:active { transform: translate(3px, 3px); box-shadow: 0 0 0 #17211c; }
+.ticket { background: #fff; color: #17211c; border: 1.5px solid #17211c; border-radius: 10px; box-shadow: 3px 3px 0 #17211c; }
+.ticket-ico { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--lime); border: 1.5px solid #17211c; }
+.sticky-note { position: relative; background: #f6f1c4; color: #17211c; border-radius: 3px; box-shadow: 0 14px 24px -16px #0f2c2099; }
+.lm-paper .leaflet-tile-pane { filter: grayscale(1) sepia(0.32) hue-rotate(38deg) saturate(1.25) brightness(1.04) contrast(0.86); }
+.lm-paper .lm-pin { border: 1.5px solid #17211c; box-shadow: 2px 2px 0 #17211c; height: 34px; }
+.lm-paper .lm-pin.on { background: var(--lime); color: #17211c; }
+.street-sign { background: var(--moss); box-shadow: inset 0 0 0 2px var(--moss), inset 0 0 0 3.5px #fff; color: #fff; }
