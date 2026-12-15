@@ -1,8 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, BadgeCheck, CheckCircle2, ClipboardList, HandCoins, Map as MapIcon, Megaphone, MessageCircle, MessagesSquare, Scale, Search, SearchX, ShieldCheck, Star, Store, UserRound, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, CheckCircle2, ClipboardList, HandCoins, Map as MapIcon, Megaphone, MessageCircle, MessagesSquare, Scale, Search, SearchX, ShieldCheck, Store, UserRound, Users } from "lucide-react";
 import { AREAS, CATEGORIES } from "@oper/be/domain";
-import { provider, service } from "@oper/be/seed";
 import { Logo } from "@/components/Logo";
 import { Photo } from "@/components/Photo";
 import { DemoPhone } from "@/components/landing/DemoPhone";
@@ -10,7 +9,6 @@ import { HeroSearch } from "@/components/landing/HeroSearch";
 import { LandingMap } from "@/components/landing/LandingMap";
 import { AnnouncementBar, FlowTabs, LandingHeader } from "@/components/landing/Interactive";
 import { photoFor } from "@/lib/photos";
-import { CatIcon } from "@/components/icons";
 import { StreetPattern } from "@/components/landing/StreetPattern";
 
 const container = "mx-auto w-full max-w-[1280px] px-5 sm:px-8 lg:px-12";
@@ -88,11 +86,24 @@ const FAQ = [
 ];
 
 
-const RINA = service("s-rina-laundry")!;
-const RINA_P = provider(RINA.providerId);
+
+const HERO_DOTS: { x: number; y: number; kind: "p" | "s"; ping?: boolean; label?: string }[] = [
+  { x: 18, y: 14, kind: "p", ping: true, label: "Bu Rina · laundry" },
+  { x: 62, y: 8, kind: "s" },
+  { x: 80, y: 30, kind: "p" },
+  { x: 40, y: 36, kind: "s", ping: true, label: "Dimas cari tukang" },
+  { x: 8, y: 52, kind: "s" },
+  { x: 70, y: 58, kind: "p" },
+  { x: 30, y: 70, kind: "p", ping: true },
+  { x: 88, y: 76, kind: "s" },
+];
+
+const NOTES = [
+  { text: "angkut lemari sabtu pagi, sekeloa ke cisitu. fee 100rb", meta: "3 penyedia menawarkan", tape: "3deg", pos: "-left-36 bottom-[9%] w-[200px] -rotate-[5deg]" },
+  { text: "les kalkulus 2x seminggu, dekat ganesha", meta: "2 penawaran baru", tape: "-4deg", pos: "-right-28 top-[56%] w-[176px] rotate-[5deg] min-[1400px]:-right-36" },
+];
 
 export default function Landing() {
-  const rinaRate = Math.round((RINA_P.recommendYes / RINA_P.recommendTotal) * 50) / 10;
   return (
     <div className="lp bg-kertas text-ink">
       <a href="#konten" className="sr-only z-50 rounded bg-white px-4 py-2 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
@@ -101,8 +112,9 @@ export default function Landing() {
       <AnnouncementBar />
       <LandingHeader />
       <main id="konten">
-        <section className="relative overflow-hidden border-b border-line">
+        <section className="relative overflow-hidden">
           <LandingMap decor />
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-40 bg-gradient-to-b from-transparent to-kertas" />
           <div aria-hidden className="pointer-events-none absolute inset-0 z-[1] bg-[linear-gradient(180deg,#f5f6f2_0%,#f5f6f2f0_45%,#f5f6f2b3_100%)] lg:bg-[linear-gradient(90deg,#f5f6f2_0%,#f5f6f2f0_36%,#f5f6f266_56%,#f5f6f20d_100%)]" />
           <div className={`${container} relative z-[2] grid gap-9 pb-12 pt-8 sm:gap-12 sm:pb-16 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-10 lg:pb-20 lg:pt-20`}>
             <div className="lp-enter">
@@ -123,37 +135,31 @@ export default function Landing() {
 
             <div className="lp-enter relative mx-auto [animation-delay:120ms] lg:mr-10">
               <span aria-hidden className="absolute -right-14 -top-10 h-56 w-56 rounded-full bg-lime sm:h-72 sm:w-72" />
-              <span aria-hidden className="absolute -bottom-6 -left-8 h-20 w-20 rounded-full bg-forest" />
-              <div className="relative">
+              <span aria-hidden className="absolute -bottom-2 -right-6 h-16 w-16 rounded-full bg-forest" />
+              <div className="relative z-[1]">
                 <DemoPhone />
               </div>
-              <div className="ticket absolute -left-64 top-[7%] z-10 hidden w-[236px] -rotate-3 p-3 xl:block">
-                <div className="flex items-center gap-2.5">
-                  <span className="ticket-ico">
-                    <CatIcon code="laundry" size={15} />
+              {/* Titik orang di sekitar: penyedia (lime) dan warga yang sedang mencari (hijau) */}
+              <div aria-hidden className="absolute -left-36 top-2 hidden h-[44%] w-36 lg:block 2xl:-left-52 2xl:w-48">
+                {HERO_DOTS.map((d) => (
+                  <span key={`${d.x}-${d.y}`} className={`hero-dot ${d.kind} ${d.ping ? "ping" : ""}`} style={{ left: `${d.x}%`, top: `${d.y}%` }}>
+                    {d.label && <span className={`hero-dot-label ${d.kind}`}>{d.label}</span>}
                   </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[13.5px] font-bold leading-tight">{RINA.title}</p>
-                    <p className="flex items-center gap-1 text-[12px] text-muted">
-                      {RINA_P.name} <BadgeCheck size={12} className="text-moss" aria-label="Nomor terverifikasi" />
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-2.5 flex items-end justify-between border-t border-dashed border-ink/25 pt-2">
-                  <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-moss">
-                    <Star size={12} className="fill-[#e5a50a] text-[#e5a50a]" aria-hidden /> {rinaRate.toLocaleString("id-ID")}, {RINA_P.completed} selesai
-                  </span>
-                  <b className="text-[14px] tabular-nums">Rp7.000/kg</b>
-                </div>
-              </div>
-              <div className="sticky-note absolute -left-60 bottom-[12%] z-10 hidden w-[230px] rotate-[-4deg] px-4 pb-3 pt-4 xl:block">
-                <span className="tape" style={{ top: -10, left: "34%", ["--tilt" as string]: "3deg" }} />
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-moss">
-                  <Megaphone size={13} /> Butuh
+                ))}
+                <span className="hero-dot-legend">
+                  <i className="p" /> penyedia <i className="s" /> warga mencari
                 </span>
-                <p className="mt-1 font-hand text-[18px] leading-[1.15]">angkut lemari sabtu pagi, sekeloa ke cisitu. fee 100rb</p>
-                <p className="mt-1.5 text-[11.5px] text-muted">3 penyedia menawarkan</p>
               </div>
+              {NOTES.map((n) => (
+                <div key={n.text} className={`sticky-note absolute z-0 hidden px-4 pb-3 pt-4 xl:block ${n.pos}`}>
+                  <span className="tape" style={{ top: -10, left: "34%", ["--tilt" as string]: n.tape }} />
+                  <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-moss">
+                    <Megaphone size={13} /> Butuh
+                  </span>
+                  <p className="mt-1 font-hand text-[17px] leading-[1.15]">{n.text}</p>
+                  <p className="mt-1.5 text-[11.5px] text-muted">{n.meta}</p>
+                </div>
+              ))}
             </div>
           </div>
         </section>
