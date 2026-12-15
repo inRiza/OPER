@@ -56,5 +56,6 @@ jobs:
             --image ${IMAGE}:${GITHUB_SHA} \
             --region ${REGION} \
             --project ${PROJECT_ID} \
+            --update-labels commit=${GITHUB_SHA} \
             --quiet
           echo "### Terdeploy: $(gcloud run services describe ${SERVICE} --region ${REGION} --project ${PROJECT_ID} --format='value(status.url)')" >> $GITHUB_STEP_SUMMARY

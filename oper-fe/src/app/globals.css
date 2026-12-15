@@ -1028,7 +1028,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 90; pointer-event
 /* Scrollbar: selalu tampil (tanpa lompatan layout), ramping, menebal saat hover */
 html { overflow-y: scroll; scrollbar-gutter: stable; }
 @media (min-width: 1024px) { html { background: var(--forest); } }
-html:has(.lp) { background: var(--forest); }
+html:has(.lp) { background: var(--canvas); }
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-corner { background: transparent; }
