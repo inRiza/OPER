@@ -1336,3 +1336,78 @@ body::after { display: none; }
 .agent-launch svg { animation: agent-twinkle 2.8s ease-in-out infinite; }
 @keyframes agent-twinkle { 0%, 100% { transform: rotate(0) scale(1); } 50% { transform: rotate(-12deg) scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { .agent-launch svg { animation: none; } }
+
+/* Tab bar HP: latar ikut menutup area di bawahnya (toolbar Chrome yang naik-turun, bilah navigasi Android) */
+.tabbar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 120px; background: inherit; pointer-events: none; }
+/* Saat mengetik di HP, tab bar disembunyikan supaya tidak menempel di atas keyboard */
+@media (max-width: 1023px) {
+  body:has(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus, textarea:focus, select:focus) .tabbar { display: none; }
+}
+
+/* Kartu jasa di HP lebih rapat */
+@media (max-width: 1023px) {
+  .list { gap: 8px; }
+  .svc { gap: 10px; padding: 12px 14px; }
+  .svc-body { gap: 8px; }
+  .svc-title { min-height: 0; }
+  .section { margin-top: 24px; }
+}
+
+/* Beranda: hero bernuansa landing (hutan + lime + jalan), ikon kategori 3D */
+.home-hero2 { position: relative; isolation: isolate; overflow: hidden; margin-top: 4px; padding: 22px 20px 20px; border-radius: var(--r-sheet); background: #17402e; color: #fff; }
+.home-hero2-streets { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.home-hero2-streets path { fill: none; stroke: #ffffff1c; stroke-width: 9; stroke-linecap: round; }
+.home-hero2-streets path.thin { stroke-width: 4; stroke: #ffffff12; }
+.home-hero2-sun { position: absolute; z-index: -1; right: -48px; top: -56px; width: 170px; height: 170px; border-radius: 50%; background: var(--lime); }
+.home-hero2-pin { position: absolute; right: 18px; top: 14px; width: 54px; height: 54px; filter: drop-shadow(0 8px 10px #0005); animation: hero-bob 3.2s ease-in-out infinite; }
+.home-hero2-spark { position: absolute; right: 84px; top: 50px; width: 26px; height: 26px; animation: hero-bob 2.6s ease-in-out infinite reverse; }
+@keyframes hero-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+.home-hero2-area { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: #ffffff1f; border: 1px solid #ffffff33; color: #fff; font-size: 13px; font-weight: 600; backdrop-filter: blur(4px); }
+.home-hero2-area:hover { background: #ffffff2e; }
+.home-hero2-title { margin-top: 14px; max-width: 30ch; font-family: var(--font-serif); font-weight: 400; font-size: clamp(25px, 6.4vw, 40px); line-height: 1.12; letter-spacing: -0.01em; padding-right: 64px; }
+.home-hero2-sub { margin-top: 8px; font-size: 14px; color: #ffffffc7; }
+.home-hero2-sub .hand { color: var(--lime); font-size: 17px; white-space: nowrap; }
+.home-hero2-search { background: #fff; color: #17211c; border-color: transparent; box-shadow: 0 10px 24px -14px #000a; }
+.home-hero2-search .send-btn:not(:disabled) { background: var(--lime); color: #17211c; }
+.home-hero2-search .send-btn:not(:disabled):hover { background: #c4d145; }
+@media (min-width: 1024px) {
+  .home-hero2 { padding: 34px 36px 30px; }
+  .home-hero2-sun { width: 260px; height: 260px; right: -60px; top: -90px; }
+  .home-hero2-pin { width: 84px; height: 84px; right: 40px; top: 26px; }
+  .home-hero2-spark { width: 38px; height: 38px; right: 150px; top: 80px; }
+  .home-hero2-search { max-width: 640px; }
+}
+@media (prefers-reduced-motion: reduce) { .home-hero2-pin, .home-hero2-spark { animation: none; } }
+
+.cat-ico.cat-ico-3d { width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--cat-bg, #eef3d2); transition: transform 160ms var(--ease-out), box-shadow 160ms var(--ease-out); }
+.cat-ico-3d img { width: 34px; height: 34px; filter: drop-shadow(0 3px 3px #0002); transition: transform 200ms var(--ease-out); }
+.cat-tile:nth-child(3n + 1) .cat-ico-3d { --cat-bg: #eef3d2; }
+.cat-tile:nth-child(3n + 2) .cat-ico-3d { --cat-bg: #dcefe3; }
+.cat-tile:nth-child(3n) .cat-ico-3d { --cat-bg: #f4ecd9; }
+.cat-tile:hover .cat-ico.cat-ico-3d { background: var(--cat-bg); transform: translateY(-2px); box-shadow: 0 8px 16px -10px #17402e66; }
+.cat-tile:hover .cat-ico-3d img { transform: scale(1.1) rotate(-4deg); }
+:root[data-theme="dark"] .cat-tile:nth-child(3n + 1) .cat-ico-3d { --cat-bg: #26301a; }
+:root[data-theme="dark"] .cat-tile:nth-child(3n + 2) .cat-ico-3d { --cat-bg: #1b2e24; }
+:root[data-theme="dark"] .cat-tile:nth-child(3n) .cat-ico-3d { --cat-bg: #2e2a1f; }
+.promo-3d { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--surface); }
+.promo-3d img { width: 30px; height: 30px; filter: drop-shadow(0 3px 3px #0002); }
+
+/* Bilah aksi di detail jasa: jangan meluber di HP */
+.detail-bar .svc-actions { min-width: 0; }
+.svc-actions.lg .cta { flex: 1 1 auto; min-width: 0; }
+@container (max-width: 340px) { .svc-actions.lg .cta-more { display: none; } }
+
+/* Dark mode: elemen "terpilih" pakai lime, bukan blok putih menyilaukan */
+:root[data-theme="dark"] .chip[aria-pressed="true"], :root[data-theme="dark"] .chip.on { background: var(--lime); border-color: var(--lime); color: #17211c; }
+:root[data-theme="dark"] .week-day[aria-pressed="true"] { background: var(--lime); border-color: var(--lime); color: #17211cb3; }
+:root[data-theme="dark"] .week-day[aria-pressed="true"] b { color: #17211c; }
+:root[data-theme="dark"] .week-day[aria-pressed="true"] .week-dots i { background: #17211c; }
+:root[data-theme="dark"] .home-hero2 { background: #133626; box-shadow: inset 0 0 0 1px #ffffff14; }
+:root[data-theme="dark"] .promo-3d { background: var(--subtle); }
+/* Dark mode: --street jadi gelap, padahal sidebar & topbar memakainya untuk teks di atas latar gelap */
+:root[data-theme="dark"] .sidebar .btn, :root[data-theme="dark"] .sidebar .wordmark,
+:root[data-theme="dark"] .sidebar a.side-link:hover, :root[data-theme="dark"] .sidebar .side-toggle:hover,
+:root[data-theme="dark"] .topbar .top-ctl, :root[data-theme="dark"] .topbar .user-btn,
+:root[data-theme="dark"] .topbar .user-btn-text b, :root[data-theme="dark"] .top-title { color: #eef1ea; }
+:root[data-theme="dark"] .sidebar .btn:not(:disabled):hover { border-color: #eef1ea; }
+:root[data-theme="dark"] .btn-ink { color: #eef1ea; }

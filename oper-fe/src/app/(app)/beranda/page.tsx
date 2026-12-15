@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowRight, CalendarDays, ChevronRight, MapPin, Megaphone, MessageSquareText } from "lucide-react";
+import { ArrowRight, ChevronRight, MapPin, MessageSquareText } from "lucide-react";
 import { AREAS, CATEGORIES, areaLabel, areaShort, isOpenAt, nearestArea, withNeighbors } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
-import { CatIcon } from "@/components/icons";
 import { RotatingPlaceholder } from "@/components/RotatingPlaceholder";
 import { ServiceCard } from "@/components/ServiceCard";
 import { SectionHead, Sheet, useMounted } from "@/components/ui";
@@ -31,40 +30,58 @@ export default function Home() {
 
   return (
     <div className="page">
-      <section className="hero home-hero">
-        <button className="chip chip-sm" onClick={() => setPick(true)} aria-label="Ganti area">
-          <MapPin size={14} />
-          {areaLabel(area)}
-          <ChevronRight size={14} className="muted" />
-        </button>
-        <h1 className="hero-line mt-4">Butuh bantuan di sekitar &ldquo;{areaShort(area)}&rdquo;?</h1>
-        <p className="muted text-md mt-3">
-          {near.length} jasa dari warga, usaha kecil, dan mahasiswa di area ini dan sekitarnya.
-        </p>
-        <form
-          className="searchbar mt-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            go(q);
-          }}
-        >
-          <MessageSquareText size={18} className="muted flex-none" />
-          <span className="ph-wrap">
-            <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Apa yang kamu butuhkan?" enterKeyHint="search" />
-            <RotatingPlaceholder show={!q} />
-          </span>
-          <button className="send-btn send-btn-sm" aria-label="Cari" disabled={!q.trim()}>
-            <ArrowRight size={18} />
+      <section className="home-hero2">
+        <svg className="home-hero2-streets" viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" aria-hidden>
+          <path d="M-10 60 C 80 40, 160 90, 260 70 S 380 30, 420 50" />
+          <path d="M-10 160 C 90 140, 200 190, 300 150 S 390 130, 420 140" />
+          <path d="M120 -10 C 110 60, 150 120, 130 230" />
+          <path d="M290 -10 C 300 80, 260 150, 280 230" />
+          <path d="M-10 110 L 420 100" className="thin" />
+          <path d="M210 -10 L 200 230" className="thin" />
+        </svg>
+        <span className="home-hero2-sun" aria-hidden />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icons3d/pin.webp" alt="" className="home-hero2-pin" aria-hidden />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icons3d/sparkles.webp" alt="" className="home-hero2-spark" aria-hidden />
+        <div className="relative">
+          <button className="home-hero2-area" onClick={() => setPick(true)} aria-label="Ganti area">
+            <MapPin size={14} />
+            {areaLabel(area)}
+            <ChevronRight size={14} />
           </button>
-        </form>
+          <h1 className="home-hero2-title">
+            Butuh bantuan di sekitar <span className="whitespace-nowrap">{areaShort(area)}?</span>
+          </h1>
+          <p className="home-hero2-sub">
+            {near.length} jasa dari tetangga sekitarmu. <span className="hand">dari tetangga, untuk tetangga.</span>
+          </p>
+          <form
+            className="searchbar home-hero2-search mt-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              go(q);
+            }}
+          >
+            <MessageSquareText size={18} className="muted flex-none" />
+            <span className="ph-wrap">
+              <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Apa yang kamu butuhkan?" enterKeyHint="search" />
+              <RotatingPlaceholder show={!q} />
+            </span>
+            <button className="send-btn send-btn-sm" aria-label="Cari" disabled={!q.trim()}>
+              <ArrowRight size={18} />
+            </button>
+          </form>
+        </div>
       </section>
 
       <section className="section !mt-6">
         <div className="cat-grid stagger">
           {CATEGORIES.map((c) => (
             <Link key={c.code} href={`/search?cat=${c.code}`} className="cat-tile">
-              <span className="cat-ico">
-                <CatIcon code={c.code} size={20} />
+              <span className="cat-ico cat-ico-3d">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/icons3d/${c.code}.webp`} alt="" width={34} height={34} loading="lazy" />
               </span>
               <span>{c.label.split(/[ /]/)[0]}</span>
               <span className="cat-sub">{counts[c.code] ? `${counts[c.code]} jasa` : "Belum ada"}</span>
@@ -74,8 +91,9 @@ export default function Home() {
       </section>
 
       <Link href={role === "provider" ? "/feed" : "/need/new"} className="promo">
-        <span className="row-ico !w-10 !h-10">
-          <Megaphone size={18} />
+        <span className="promo-3d" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons3d/megaphone.webp" alt="" width={30} height={30} />
         </span>
         <span className="flex-1 min-w-0">
           <b className="row-title">{role === "provider" ? `${openNeeds.length} orang butuh bantuan di sekitarmu` : "Tidak ketemu yang pas?"}</b>
@@ -86,8 +104,9 @@ export default function Home() {
 
       {role === "requester" && (
         <Link href="/agenda" className="promo lg:!hidden">
-          <span className="row-ico !w-10 !h-10">
-            <CalendarDays size={18} />
+          <span className="promo-3d" aria-hidden>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icons3d/calendar.webp" alt="" width={30} height={30} />
           </span>
           <span className="flex-1 min-w-0">
             <b className="row-title">{todo ? `${todo} rencana minggu ini` : "Rencanakan kebutuhan minggu ini"}</b>
