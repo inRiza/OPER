@@ -1436,3 +1436,7 @@ body::after { display: none; }
 .dp-tabs { grid-template-columns: repeat(5, 1fr); padding: 8px 8px 22px; }
 .dp-tabs span { position: relative; font-size: 9px; }
 .dp-tabs .on::before { content: ""; position: absolute; top: -9px; width: 20px; height: 2px; border-radius: 2px; background: #1f6e4a; }
+
+/* Kartu jasa, postingan, dan baris pesanan tanpa garis tepi: menyatu dengan latar */
+.svc, .post, .order-row, .svc:hover, .post:hover, .order-row:hover { border-color: transparent; }
+.svc[data-hl="true"] { border-color: var(--ink); }
