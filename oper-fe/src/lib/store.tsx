@@ -7,6 +7,10 @@ import type { NeedCard } from "@oper/agent/parse";
 import { DEFAULT_MODEL, type ModelId } from "@oper/agent/models";
 import { simAnswer } from "./sim";
 import { ACCEPT_AFTER, DEPART_AFTER, DUR, comesToUser, type Order } from "./orders";
+import { fromLive, isLiveProvider, localId, mergeLive, stable, toLive, type LiveConv } from "./live";
+
+export type LiveStatus = "off" | "loading" | "ok" | "offline";
+const WAIT_FOREVER = 8.64e15;
 
 export type Role = "requester" | "provider";
 export type QuoteStatus = "sent" | "accepted" | "declined" | "superseded" | "withdrawn";
@@ -32,6 +36,10 @@ export type Conversation = {
   feedback: { fulfilled: boolean; recommend: boolean } | null;
   unread: number;
   lastAt: number;
+  /** Ada kalau percakapan ini disimpan di server dan dibagi dengan akun lawan bicara. */
+  live?: { requesterId: string; requesterName: string; providerId: string; providerName: string };
+  /** Pesanan lewat "Pesan sekarang" ke penyedia live, menunggu keputusan penyedia. */
+  orderReq?: { price: number | null; unit: string | null; at: number; status: "waiting" | "accepted" | "declined" } | null;
 };
 
 export type User = { name: string; email: string; role: Role; demo: boolean };
@@ -63,6 +71,8 @@ type State = {
   shots: WorkShot[];
   profiles: Record<string, ProfileEdit>;
   replies: Record<string, string>;
+  /** Epoch data demo di server; berubah saat reset, supaya semua perangkat ikut bersih. */
+  liveEpoch?: number;
 };
 
 const PERSONA: Record<Role, { name: string; providerId: string | null; area: AreaCode }> = {
@@ -125,6 +135,14 @@ function useOperState() {
   }, [toastMsg]);
 
   const persona = { ...PERSONA[s.role], name: s.user && !s.user.demo ? s.user.name : PERSONA[s.role].name };
+  // Identitas untuk percakapan live: peminta = akun yang masuk (akun demo = Sari), penyedia = Pak Asep.
+  const reqId = s.user ? (s.user.demo ? "demo:sari" : `u:${s.user.email.toLowerCase()}`) : null;
+  const reqName = s.user && !s.user.demo ? s.user.name : PERSONA.requester.name;
+  const liveMeta = useCallback(
+    (providerId: string) => (reqId && isLiveProvider(providerId) ? { requesterId: reqId, requesterName: reqName, providerId, providerName: provider(providerId).name } : undefined),
+    [reqId, reqName],
+  );
+  const isLive = useCallback((convId: string) => !!s.convs.find((c) => c.id === convId)?.live, [s.convs]);
   const svcPatch = useMemo(() => s.svcPatch ?? {}, [s.svcPatch]);
   // Semua jasa yang masih ada (termasuk yang dijeda) dengan suntingan penyedia diterapkan.
   const allServices = useMemo(
@@ -198,7 +216,7 @@ function useOperState() {
           const quotes = c.quotes.map((q) => (q.id === quoteId ? { ...q, status: accept ? ("accepted" as const) : ("declined" as const) } : q));
           const sys: Msg = { id: uid(), from: "system", kind: "system", text: accept ? "Penawaran diterima. Pekerjaan tercatat: Disepakati." : "Penawaran ditolak. Penyedia bisa mengirim penawaran baru.", at: Date.now() };
           const jam = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
-          const reveal: Msg[] = accept ? [{ id: uid(), from: "system", kind: "system", text: `Kontak dibuka pukul ${jam} karena penawaran disepakati. Hanya kamu dan ${c.otherName} yang bisa melihatnya.`, at: Date.now() }] : [];
+          const reveal: Msg[] = accept ? [{ id: uid(), from: "system", kind: "system", text: `Kontak dibuka pukul ${jam} karena penawaran disepakati. Hanya kalian berdua yang bisa melihatnya.`, at: Date.now() }] : [];
           return { ...c, quotes, job: accept ? { status: "agreed" as const, agreedAt: Date.now() } : c.job, messages: [...c.messages, sys, ...reveal], lastAt: Date.now() };
         });
         const needs = accept && needId ? cur.needs.map((n) => (n.id === needId ? { ...n, status: "answered" as const } : n)) : cur.needs;
@@ -218,7 +236,7 @@ function useOperState() {
         return { ...c, job, messages: [...c.messages, { id: uid(), from: "system", kind: "system", text: `Status pekerjaan: ${label}.`, at: now }], lastAt: now };
       });
       const c = s.convs.find((x) => x.id === convId);
-      if (c?.myRole === "provider" && to === "done") {
+      if (c?.myRole === "provider" && to === "done" && !c.live) {
         later(2200, () => {
           const r: Review = { id: uid(), providerId: "me", by: c.otherName, stars: 5, tags: ["Tepat waktu", "Ramah"], comment: "Cepat dan rapi, makasih kak!", at: Date.now() };
           patchConv(convId, (x) => (x.job ? { ...x, job: { ...x.job, confirmedAt: Date.now(), review: r, pay: x.job.pay?.method === "oper" ? { ...x.job.pay, status: "released", at: Date.now() } : x.job.pay }, feedback: { fulfilled: true, recommend: true }, messages: [...x.messages, { id: uid(), from: "system", kind: "system", text: `🧪 ${c.otherName} mengonfirmasi selesai dan memberi ulasan ★5.`, at: Date.now() }], lastAt: Date.now() } : x));
@@ -238,9 +256,9 @@ function useOperState() {
   const askFollowup = useCallback(
     (convId: string, text: string, reply: string) => {
       pushMsg(convId, { from: "me", kind: "text", text });
-      simReply(convId, reply, 1600);
+      if (!isLive(convId)) simReply(convId, reply, 1600);
     },
-    [pushMsg, simReply],
+    [pushMsg, simReply, isLive],
   );
 
   const openServiceChat = useCallback(
@@ -250,18 +268,18 @@ function useOperState() {
       const svc = allServices.find((x) => x.id === serviceId)!;
       const p = provider(svc.providerId);
       const id = uid();
-      const conv: Conversation = { id, serviceId, needId: null, myRole: "requester", otherName: p.name, otherProviderId: p.id, messages: [{ id: uid(), from: "system", kind: "system", text: "Percakapan dimulai dari profil jasa. Kontak tidak perlu dibagikan.", at: Date.now() }], quotes: [], job: null, feedback: null, unread: 0, lastAt: Date.now() };
+      const conv: Conversation = { id, serviceId, needId: null, myRole: "requester", otherName: p.name, otherProviderId: p.id, messages: [{ id: uid(), from: "system", kind: "system", text: "Percakapan dimulai dari profil jasa. Kontak tidak perlu dibagikan.", at: Date.now() }], quotes: [], job: null, feedback: null, unread: 0, lastAt: Date.now(), live: liveMeta(p.id) };
       setS((cur) => ({ ...cur, convs: [conv, ...cur.convs] }));
       return id;
     },
-    [s.convs, allServices],
+    [s.convs, allServices, liveMeta],
   );
 
   const sendText = useCallback(
     (convId: string, text: string) => {
       pushMsg(convId, { from: "me", kind: "text", text });
       const c = s.convs.find((x) => x.id === convId);
-      if (!c) return;
+      if (!c || c.live) return;
       const mine = c.messages.filter((m) => m.from === "me").length;
       if (c.myRole === "requester") {
         simReply(convId, mine === 0 ? "Halo kak, bisa. Boleh dikirim detail kebutuhannya (kapan & di mana)? Bisa pakai tombol kartu kebutuhan ya." : "Siap kak, saya cek dulu ya.");
@@ -276,7 +294,7 @@ function useOperState() {
     (convId: string, card: NeedCard) => {
       pushMsg(convId, { from: "me", kind: "need_card", card });
       const c = s.convs.find((x) => x.id === convId);
-      if (!c || c.myRole !== "requester") return;
+      if (!c || c.myRole !== "requester" || c.live) return;
       const svc = allServices.find((x) => x.id === c.serviceId);
       const pkg = svc?.packages.find((p) => p.priceMin != null);
       const price = card.budget ?? (pkg?.priceMin ? pkg.priceMin * (pkg.unit === "kg" ? 3 : 1) : null);
@@ -293,7 +311,7 @@ function useOperState() {
       if (c?.needId && accept) {
         setS((cur) => ({ ...cur, convs: cur.convs.map((x) => (x.needId === c.needId && x.id !== convId ? { ...x, messages: [...x.messages, { id: uid(), from: "system", kind: "system", text: "Peminta sudah memilih penyedia lain. Terima kasih sudah menawarkan.", at: Date.now() }] } : x)) }));
       }
-      if (accept) simReply(convId, "Terima kasih kak, sampai ketemu sesuai jadwal ya 🙏", 1200);
+      if (accept && !c?.live) simReply(convId, "Terima kasih kak, sampai ketemu sesuai jadwal ya 🙏", 1200);
     },
     [decideQuote, s.convs, simReply],
   );
@@ -302,7 +320,7 @@ function useOperState() {
     (convId: string, q: Pick<Quote, "price" | "unit" | "when" | "note">) => {
       const qid = sendQuote(convId, "me", q);
       const c = s.convs.find((x) => x.id === convId);
-      if (c?.myRole === "provider") later(2400, () => {
+      if (c?.myRole === "provider" && !c.live) later(2400, () => {
         decideQuote(convId, qid, true);
         later(600, () => pushMsg(convId, { from: "them", kind: "text", text: "Saya terima ya kak, makasih!" }));
         later(2600, () => patchConv(convId, (x) => (x.job && !x.job.pay ? { ...x, job: { ...x.job, pay: { method: "direct", status: "marked_paid", amount: q.price, at: Date.now() } }, messages: [...x.messages, { id: uid(), from: "system", kind: "system", text: "🧪 Peminta menandai sudah bayar langsung. Cek dulu, lalu konfirmasi uang diterima.", at: Date.now() }], lastAt: Date.now() } : x)));
@@ -324,11 +342,11 @@ function useOperState() {
           if (!svc) continue;
           const p = provider(svc.providerId);
           const msgs: Msg[] = [
-            { id: uid(), from: "system", kind: "system", text: "Ditanyakan oleh Agen Cari atas permintaanmu.", at: now },
+            { id: uid(), from: "system", kind: "system", text: "Ditanyakan lewat Agen Cari.", at: now },
             { id: uid(), from: "me", kind: "text", text, at: now },
           ];
           if (isNew) {
-            convs = [{ id: convId, serviceId, needId: null, myRole: "requester", otherName: p.name, otherProviderId: p.id, messages: msgs, quotes: [], job: null, feedback: null, unread: 0, lastAt: now }, ...convs];
+            convs = [{ id: convId, serviceId, needId: null, myRole: "requester", otherName: p.name, otherProviderId: p.id, messages: msgs, quotes: [], job: null, feedback: null, unread: 0, lastAt: now, live: liveMeta(p.id) }, ...convs];
           } else {
             convs = convs.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, ...msgs], lastAt: now } : c));
           }
@@ -337,19 +355,20 @@ function useOperState() {
       });
       plan.forEach(({ serviceId, convId }, i) => {
         const svc = allServices.find((x) => x.id === serviceId);
-        if (!svc) return;
+        // Penyedia live membalas sendiri dari akunnya.
+        if (!svc || liveMeta(svc.providerId)) return;
         const a = simAnswer(svc, i, text);
         later(a.delay, () => pushMsg(convId, { from: "them", kind: "text", text: a.text }));
         later(a.delay + 900, () => sendQuote(convId, "them", a.quote));
       });
       return { at: now, items: plan.map(({ serviceId, convId }) => ({ serviceId, convId })) };
     },
-    [s.convs, allServices, later, pushMsg, sendQuote],
+    [s.convs, allServices, later, pushMsg, sendQuote, liveMeta],
   );
   const agentChoose = useCallback(
     (convId: string, quoteId: string, others: string[]) => {
       decideQuote(convId, quoteId, true);
-      simReply(convId, "Siap kak, terima kasih. Sampai ketemu sesuai jadwal ya.", 1200);
+      if (!isLive(convId)) simReply(convId, "Siap kak, terima kasih. Sampai ketemu sesuai jadwal ya.", 1200);
       const now = Date.now();
       setS((cur) => ({
         ...cur,
@@ -365,7 +384,7 @@ function useOperState() {
         ),
       }));
     },
-    [decideQuote, simReply],
+    [decideQuote, simReply, isLive],
   );
 
   const sysMsg = (text: string): Msg => ({ id: uid(), from: "system", kind: "system", text, at: Date.now() });
@@ -378,10 +397,10 @@ function useOperState() {
   const payJob = useCallback(
     (convId: string, method: PayMethod) => {
       const c = s.convs.find((x) => x.id === convId);
-      const amount = c?.quotes.find((q) => q.status === "accepted")?.price ?? null;
+      const amount = c?.quotes.find((q) => q.status === "accepted")?.price ?? c?.orderReq?.price ?? null;
       const pay: Payment = { method, status: method === "oper" ? "held" : "marked_paid", amount, at: Date.now() };
       patchJob(convId, (j) => ({ ...j, pay }), method === "oper" ? "🧪 Sandbox: pembayaran lewat Oper berhasil. Dana DITAHAN sampai pekerjaan dikonfirmasi." : "Peminta menandai sudah bayar langsung ke penyedia. Menunggu penyedia konfirmasi uang diterima.");
-      if (c?.myRole === "requester" && method === "direct") {
+      if (c?.myRole === "requester" && method === "direct" && !c.live) {
         later(1800, () => {
           patchJob(convId, (j) => (j.pay ? { ...j, pay: { ...j.pay, status: "received", at: Date.now() } } : j), "Penyedia mengonfirmasi uang sudah diterima.");
         });
@@ -401,10 +420,11 @@ function useOperState() {
   const report = useCallback(
     (convId: string, reason: string, onJob = false) => {
       if (onJob) patchJob(convId, (j) => ({ ...j, reportedAt: Date.now() }), "Laporan masalah diterima. Dana tetap ditahan sampai tim Oper meninjau. 🧪 Di demo, laporan disimpan di perangkat ini.");
-      else patchConv(convId, (c) => ({ ...c, messages: [...c.messages, sysMsg(`Laporan terkirim ke tim Oper: ${reason}. 🧪 Di demo, laporan disimpan di perangkat ini.`)], lastAt: Date.now() }));
+      // Laporan pesan tidak ditulis ke percakapan bersama, supaya pihak yang dilaporkan tidak melihatnya.
+      else if (!isLive(convId)) patchConv(convId, (c) => ({ ...c, messages: [...c.messages, sysMsg(`Laporan terkirim ke tim Oper: ${reason}. 🧪 Di demo, laporan disimpan di perangkat ini.`)], lastAt: Date.now() }));
       toast("Laporan terkirim");
     },
-    [patchJob, patchConv, toast],
+    [patchJob, patchConv, toast, isLive],
   );
 
   /** Batal sebelum mulai; kalau dibayar lewat Oper, dana dikembalikan. */
@@ -456,7 +476,7 @@ function useOperState() {
       const need: Need = { id, author: PERSONA[s.role].name, mine: true, category: card.category, text: card.text, areas: card.areas.length ? card.areas : [s.area], routeFrom: card.routeFrom, routeTo: card.routeTo, neededText: card.neededText, duration: card.duration, budget: card.budget, createdAt: Date.now(), offers: 0, status: "open" };
       setS((cur) => ({ ...cur, needs: [need, ...cur.needs] }));
       const reach = withNeighbors(need.areas);
-      const matches = listedServices.filter((x) => x.providerId !== "me" && (!card.category || x.category === card.category) && x.areas.some((a) => reach.includes(a))).filter((x, i, arr) => arr.findIndex((y) => y.providerId === x.providerId) === i).slice(0, 2);
+      const matches = listedServices.filter((x) => x.providerId !== "me" && !isLiveProvider(x.providerId) && (!card.category || x.category === card.category) && x.areas.some((a) => reach.includes(a))).filter((x, i, arr) => arr.findIndex((y) => y.providerId === x.providerId) === i).slice(0, 2);
       matches.forEach((svc, i) => {
         later(3500 + i * 3500, () => {
           const p = provider(svc.providerId);
@@ -555,21 +575,26 @@ function useOperState() {
       if (!svc) return null;
       const p = provider(svc.providerId);
       const now = Date.now();
-      const existing = opts.convId ? s.convs.find((c) => c.id === opts.convId) : s.convs.find((c) => c.serviceId === serviceId && !c.needId && c.myRole === "requester");
+      // Pesanan baru memakai percakapan yang sama hanya kalau belum ada pekerjaan di sana; kalau sudah, buka percakapan baru.
+      const existing = opts.convId ? s.convs.find((c) => c.id === opts.convId) : s.convs.find((c) => c.serviceId === serviceId && !c.needId && c.myRole === "requester" && !c.job);
       const convId = existing?.id ?? uid();
       const comes = comesToUser(svc);
-      const acceptAt = opts.accepted ? now : now + ACCEPT_AFTER;
+      const live = liveMeta(svc.providerId);
+      // Ke penyedia live: menunggu penyedia menerima dari akunnya, bukan diterima otomatis.
+      const waitsLive = !!live && !opts.accepted;
+      const acceptAt = opts.accepted ? now : waitsLive ? WAIT_FOREVER : now + ACCEPT_AFTER;
       const pkg = [...svc.packages].filter((x) => x.priceMin != null).sort((a, b) => a.priceMin! - b.priceMin!)[0];
-      const order: Order = { id: uid(), serviceId, convId, createdAt: now, acceptAt, comes, startAt: comes ? acceptAt + DEPART_AFTER : null, dur: DUR, price: opts.price ?? pkg?.priceMin ?? null, unit: opts.unit ?? pkg?.unit ?? null, doneAt: null };
-      const sys: Msg = { id: uid(), from: "system", kind: "system", text: opts.accepted ? "Pesanan dibuat dari penawaran yang kamu setujui." : "Pesanan dibuat lewat Pesan sekarang. Menunggu konfirmasi penjual.", at: now };
+      const order: Order = { id: uid(), serviceId, convId, createdAt: now, acceptAt, comes, startAt: comes ? (waitsLive ? WAIT_FOREVER : acceptAt + DEPART_AFTER) : null, dur: DUR, price: opts.price ?? pkg?.priceMin ?? null, unit: opts.unit ?? pkg?.unit ?? null, doneAt: null };
+      const sys: Msg = { id: uid(), from: "system", kind: "system", text: opts.accepted ? "Pesanan dibuat dari penawaran yang disetujui." : "Pesanan dibuat lewat Pesan sekarang. Menunggu konfirmasi penjual.", at: now };
+      const orderReq = waitsLive ? { price: order.price, unit: order.unit, at: now, status: "waiting" as const } : undefined;
       setS((cur) => {
         const has = cur.convs.some((c) => c.id === convId);
         const convs = has
-          ? cur.convs.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, sys], lastAt: now } : c))
-          : [{ id: convId, serviceId, needId: null, myRole: "requester" as const, otherName: p.name, otherProviderId: p.id, messages: [sys], quotes: [], job: null, feedback: null, unread: 0, lastAt: now }, ...cur.convs];
+          ? cur.convs.map((c) => (c.id === convId ? { ...c, messages: [...c.messages, sys], lastAt: now, ...(orderReq ? { orderReq } : {}) } : c))
+          : [{ id: convId, serviceId, needId: null, myRole: "requester" as const, otherName: p.name, otherProviderId: p.id, messages: [sys], quotes: [], job: null, feedback: null, unread: 0, lastAt: now, live, orderReq }, ...cur.convs];
         return { ...cur, convs, orders: [order, ...cur.orders] };
       });
-      if (!opts.accepted) {
+      if (!opts.accepted && !waitsLive) {
         later(ACCEPT_AFTER, () => {
           patchConv(convId, (c) => ({ ...c, job: c.job ?? { status: "agreed", agreedAt: Date.now() }, messages: [...c.messages, { id: uid(), from: "system", kind: "system", text: "Penjual menerima pesanan. Pekerjaan tercatat: Disepakati.", at: Date.now() }] }));
           pushMsg(convId, { from: "them", kind: "text", text: comes ? "Pesanan diterima ya kak. Saya siap-siap berangkat ke lokasi kakak." : "Pesanan diterima ya kak. Silakan datang ke tempat saya, alamat lengkap saya kirim di sini." });
@@ -577,7 +602,37 @@ function useOperState() {
       }
       return order.id;
     },
-    [allServices, s.convs, later, patchConv, pushMsg],
+    [allServices, s.convs, later, patchConv, pushMsg, liveMeta],
+  );
+
+  /** Penyedia live memutuskan pesanan "Pesan sekarang". */
+  const decideOrder = useCallback(
+    (convId: string, accept: boolean) => {
+      const now = Date.now();
+      const jam = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+      patchConv(convId, (c) => {
+        if (c.orderReq?.status !== "waiting") return c;
+        const msgs = accept
+          ? [sysMsg("Penjual menerima pesanan. Pekerjaan tercatat: Disepakati."), sysMsg(`Kontak dibuka pukul ${jam} karena pesanan diterima. Hanya kalian berdua yang bisa melihatnya.`)]
+          : [sysMsg("Penjual menolak pesanan ini. Kamu tetap bisa chat untuk cari jadwal lain.")];
+        return { ...c, orderReq: { ...c.orderReq, status: accept ? "accepted" : "declined" }, job: accept ? (c.job ?? { status: "agreed", agreedAt: now }) : c.job, messages: [...c.messages, ...msgs], lastAt: now };
+      });
+    },
+    [patchConv],
+  );
+
+  // Pesanan yang menunggu penyedia live: waktunya diambil dari keputusan di percakapan; yang ditolak disembunyikan.
+  const orders = useMemo(
+    () =>
+      s.orders.flatMap((o) => {
+        if (o.acceptAt !== WAIT_FOREVER) return [o];
+        const c = s.convs.find((x) => x.id === o.convId);
+        if (c?.orderReq?.status === "declined") return [{ ...o, declined: true }];
+        if (!c?.job) return [o];
+        const at = c.job.agreedAt;
+        return [{ ...o, acceptAt: at, startAt: o.comes ? at + DEPART_AFTER : null }];
+      }),
+    [s.orders, s.convs],
   );
 
   const finishOrder = useCallback(
@@ -604,12 +659,196 @@ function useOperState() {
     toast("Data demo direset");
   }, [toast]);
 
+  // ---- Sinkron percakapan live (Firestore lewat /api/live) ----
+  const acked = useRef<Record<string, string>>({}); // salinan lokal → JSON versi server terakhir yang diketahui
+  const ackedMsgs = useRef<Record<string, Set<string>>>({});
+  const inflight = useRef<Set<string>>(new Set());
+  const failedAt = useRef<Record<string, number>>({});
+  const cursor = useRef(0);
+  const [liveRaw, setLiveStatus] = useState<LiveStatus>("loading");
+  const [sending, setSending] = useState<Record<string, "sending" | "error">>({});
+  const [tick, setTick] = useState(0);
+  const [resetting, setResetting] = useState(false);
+  const convsRef = useRef(s.convs);
+  const epochRef = useRef(s.liveEpoch);
+  useEffect(() => {
+    convsRef.current = s.convs;
+    epochRef.current = s.liveEpoch;
+  }, [s.convs, s.liveEpoch]);
+
+  const markAcked = (lid: string, l: LiveConv) => {
+    acked.current[lid] = stable(l);
+    ackedMsgs.current[lid] = new Set(l.messages.map((m) => m.id));
+  };
+
+  /** Terapkan versi server ke salinan lokal, tanpa membuang perubahan lokal yang belum terkirim. */
+  const applyServer = useCallback((l: LiveConv, role: Role, fresh: boolean) => {
+    const lid = localId(l.id, role);
+    markAcked(lid, l);
+    setS((cur) => {
+      const prev = cur.convs.find((c) => c.id === lid);
+      let base = l;
+      if (prev && !fresh) {
+        const mine = toLive(prev);
+        if (stable(mine) !== stable(l)) base = mergeLive(l, mine).conv;
+      }
+      const next = fromLive(base, role, prev);
+      if (viewing.current === lid) next.unread = 0;
+      return { ...cur, convs: prev ? cur.convs.map((c) => (c.id === lid ? next : c)) : [next, ...cur.convs] };
+    });
+  }, []);
+
+  const push = useCallback(
+    async (lid: string, l: LiveConv, role: Role) => {
+      inflight.current.add(lid);
+      setSending((x) => ({ ...x, [lid]: "sending" }));
+      try {
+        const r = await fetch("/api/live", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conv: l }) });
+        if (!r.ok) throw new Error(String(r.status));
+        const out = (await r.json()) as { conv: LiveConv; rejected: string[] };
+        inflight.current.delete(lid);
+        delete failedAt.current[lid];
+        if (out.rejected.length) toast("Penawaran ini sudah tidak berlaku. Pekerjaan sudah disepakati dengan penawaran lain.");
+        // Kiriman yang ditolak: pakai versi server apa adanya.
+        applyServer(out.conv, role, out.rejected.length > 0);
+        setSending((x) => {
+          const n = { ...x };
+          delete n[lid];
+          return n;
+        });
+        setLiveStatus("ok");
+      } catch {
+        inflight.current.delete(lid);
+        failedAt.current[lid] = Date.now();
+        setSending((x) => ({ ...x, [lid]: "error" }));
+        setLiveStatus("offline");
+        later(4000, () => setTick((t) => t + 1));
+      }
+    },
+    [applyServer, later, toast],
+  );
+
+  const ident = s.user ? `${reqId}|${PERSONA.provider.providerId}` : null;
+  const liveStatus: LiveStatus = !ready || !ident ? "off" : liveRaw;
+
+  // Kirim salinan live yang berbeda dari versi server terakhir.
+  useEffect(() => {
+    if (!ready || liveStatus === "off" || liveStatus === "loading") return;
+    for (const c of s.convs) {
+      if (!c.live || inflight.current.has(c.id)) continue;
+      const l = toLive(c);
+      if (acked.current[c.id] === stable(l)) continue;
+      const f = failedAt.current[c.id];
+      if (f && Date.now() - f < 3500) continue;
+      void push(c.id, l, c.myRole);
+    }
+  }, [s.convs, ready, liveStatus, tick, push]);
+
+  // Ambil perubahan dari server secara berkala (lebih jarang saat tab tidak terlihat).
+  useEffect(() => {
+    if (!ready || !ident) return;
+    const [req, prov] = ident.split("|");
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const first = { done: false };
+    if (!convsRef.current.some((c) => c.live)) cursor.current = 0;
+    const poll = async () => {
+      try {
+        const r = await fetch(`/api/live?req=${encodeURIComponent(req)}&prov=${encodeURIComponent(prov)}&since=${first.done ? cursor.current : 0}`, { cache: "no-store" });
+        if (!r.ok) throw new Error(String(r.status));
+        const out = (await r.json()) as { convs: LiveConv[]; cursor: number; epoch: number };
+        if (stop) return;
+        if (epochRef.current !== undefined && out.epoch !== epochRef.current) {
+          // Data demo direset dari perangkat lain: buang percakapan live di perangkat ini.
+          acked.current = {};
+          ackedMsgs.current = {};
+          setS((cur) => ({ ...cur, liveEpoch: out.epoch, convs: cur.convs.filter((c) => !c.live), orders: cur.orders.filter((o) => o.acceptAt !== WAIT_FOREVER && !cur.convs.find((c) => c.id === o.convId)?.live) }));
+          cursor.current = 0;
+          first.done = false;
+          timer = setTimeout(poll, 300);
+          return;
+        }
+        if (epochRef.current === undefined) setS((cur) => ({ ...cur, liveEpoch: out.epoch }));
+        for (const l of out.convs) {
+          for (const role of ["requester", "provider"] as Role[]) {
+            if (role === "requester" ? l.requesterId !== req : l.providerId !== prov) continue;
+            const lid = localId(l.id, role);
+            if (inflight.current.has(lid)) continue;
+            if (acked.current[lid] === stable(l)) continue;
+            applyServer(l, role, false);
+          }
+        }
+        // Salinan live di perangkat ini yang tidak ada di server (mis. dibuat saat offline) tetap dikirim oleh efek kirim.
+        cursor.current = Math.max(cursor.current, out.cursor);
+        first.done = true;
+        setLiveStatus("ok");
+      } catch {
+        if (stop) return;
+        setLiveStatus("offline");
+      }
+      if (!stop) timer = setTimeout(poll, document.visibilityState === "visible" ? 2500 : 15000);
+    };
+    void poll();
+    const wake = () => {
+      if (document.visibilityState === "visible") {
+        clearTimeout(timer);
+        void poll();
+      }
+    };
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [ready, ident, applyServer]);
+
+  /** Pesan milik sendiri yang belum diterima server. */
+  const msgPending = useCallback(
+    (convId: string, msgId: string) => {
+      const c = s.convs.find((x) => x.id === convId);
+      if (!c?.live) return false;
+      return !ackedMsgs.current[convId]?.has(msgId);
+    },
+    // sending ikut supaya nilai diperbarui saat kiriman selesai
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s.convs, sending],
+  );
+  const convSync = useCallback((convId: string) => sending[convId], [sending]);
+
+  /** Reset data demo di server dan di perangkat ini (PRD BE-18). */
+  const resetDemo = useCallback(async () => {
+    setResetting(true);
+    try {
+      const r = await fetch("/api/demo/reset", { method: "POST" });
+      if (!r.ok) throw new Error(String(r.status));
+      const { epoch } = (await r.json()) as { epoch: number };
+      timers.current.forEach(clearTimeout);
+      acked.current = {};
+      ackedMsgs.current = {};
+      cursor.current = 0;
+      setS((cur) => ({ ...initial(), user: cur.user, role: cur.role, area: cur.area, theme: cur.theme, model: cur.model, liveEpoch: epoch }));
+      toast("Data demo direset di semua perangkat");
+    } catch {
+      toast("Gagal reset: server data tidak tersambung. Coba lagi.");
+    } finally {
+      setResetting(false);
+    }
+  }, [toast]);
+
+  // Ulasan dari percakapan live juga masuk ke profil penyedia di perangkat penyedia.
+  const reviews = useMemo(() => {
+    const have = new Set(s.reviews.map((r) => r.id));
+    const extra = s.convs.filter((c) => c.live && c.myRole === "provider" && c.job?.review && !have.has(c.job.review.id)).map((c) => c.job!.review!);
+    return extra.length ? [...extra, ...s.reviews] : s.reviews;
+  }, [s.reviews, s.convs]);
+
   const visibleConvs = useMemo(() => s.convs.filter((c) => c.myRole === s.role).sort((a, b) => b.lastAt - a.lastAt), [s.convs, s.role]);
   const unread = visibleConvs.reduce((a, c) => a + c.unread, 0);
 
   return {
-    ...s, plans: s.plans ?? [], svcPatch, shots: s.shots ?? [], profiles: s.profiles ?? {}, replies: s.replies ?? {}, ready, persona, allServices, listedServices, isPaused, isFull, myProviderId, myProviderServices, convs: visibleConvs, allConvs: s.convs, unread, toastMsg,
-    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, agentAsk, agentChoose, askFollowup, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, report, cancelJob, withdrawQuote, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, publishService, patchService, addShot, removeShot, editProfile, replyReview, setView, reset,
+    ...s, plans: s.plans ?? [], svcPatch, shots: s.shots ?? [], profiles: s.profiles ?? {}, replies: s.replies ?? {}, ready, persona, allServices, listedServices, isPaused, isFull, myProviderId, myProviderServices, convs: visibleConvs, allConvs: s.convs, orders, reviews, liveStatus, msgPending, convSync, resetDemo, resetting, unread, toastMsg,
+    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, decideOrder, agentAsk, agentChoose, askFollowup, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, report, cancelJob, withdrawQuote, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, publishService, patchService, addShot, removeShot, editProfile, replyReview, setView, reset,
     providers: PROVIDERS,
   };
 }

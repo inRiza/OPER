@@ -21,6 +21,8 @@ export type Order = {
   price: number | null;
   unit: string | null;
   doneAt: number | null;
+  /** Penyedia live menolak pesanan ini. */
+  declined?: boolean;
 };
 
 export const ACCEPT_AFTER = 3500;

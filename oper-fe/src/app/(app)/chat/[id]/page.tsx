@@ -37,7 +37,9 @@ function overpriced(q: Quote, svc: Service | undefined) {
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 
 function QuoteCardView({ q, conv, svc, onDecide }: { q: Quote; conv: Conversation; svc?: Service; onDecide: (ok: boolean) => void }) {
-  const { report, withdrawQuote, needs } = useStore();
+  const { report, withdrawQuote, needs, convSync } = useStore();
+  const [clicked, setClicked] = useState<boolean | null>(null);
+  const busy = clicked != null && convSync(conv.id) === "sending";
   const taken = q.status === "sent" && !!conv.needId && !conv.job && needs.find((n) => n.id === conv.needId)?.status === "answered";
   const side = q.from === "me" ? "out" : "in";
   const canDecide = q.status === "sent" && conv.myRole === "requester" && q.from === "them" && !taken;
@@ -88,12 +90,12 @@ function QuoteCardView({ q, conv, svc, onDecide }: { q: Quote; conv: Conversatio
         )}
         {canDecide && (
           <div className="grid grid-cols-[auto_1fr] gap-2 mt-2">
-            <button className="btn btn-sm" onClick={() => onDecide(false)}>
-              Tolak
+            <button className="btn btn-sm" disabled={busy} onClick={() => (setClicked(false), onDecide(false))}>
+              {busy && clicked === false ? <Spinner /> : null} Tolak
             </button>
-            <button className="cta cta-sm !w-full" onClick={() => onDecide(true)}>
-              <Check size={16} />
-              <span>Terima penawaran</span>
+            <button className="cta cta-sm !w-full" disabled={busy} onClick={() => (setClicked(true), onDecide(true))}>
+              {busy && clicked ? <Spinner /> : <Check size={16} />}
+              <span>{busy && clicked ? "Memproses…" : "Terima penawaran"}</span>
             </button>
           </div>
         )}
@@ -113,7 +115,8 @@ const STEPS = ["Disepakati", "Dibayar", "Dikerjakan", "Selesai", "Dikonfirmasi"]
 const TAGS = ["Tepat waktu", "Harga sesuai", "Ramah", "Rapi"];
 
 function JobHero({ c }: { c: Conversation }) {
-  const { moveJob, payJob, receivePay, confirmJob, cancelJob, report } = useStore();
+  const { moveJob, payJob, receivePay, confirmJob, cancelJob, report, convSync } = useStore();
+  const busy = convSync(c.id) === "sending";
   const [paying, setPaying] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -131,7 +134,7 @@ function JobHero({ c }: { c: Conversation }) {
   const paid = !!j.pay;
   const confirmed = !!j.confirmedAt;
   const idx = confirmed ? 5 : j.status === "done" ? 3 : j.status === "in_progress" ? 2 : paid ? 2 : 1;
-  const amount = j.pay?.amount ?? c.quotes.find((q) => q.status === "accepted")?.price ?? null;
+  const amount = j.pay?.amount ?? c.quotes.find((q) => q.status === "accepted")?.price ?? c.orderReq?.price ?? null;
   const payText = !j.pay
     ? "Belum dibayar"
     : j.pay.method === "oper"
@@ -148,16 +151,17 @@ function JobHero({ c }: { c: Conversation }) {
   let action: React.ReactNode = null;
   if (!isProvider) {
     if (!paid) action = <button className="cta cta-sm !w-full" onClick={() => setPaying(true)}><Wallet size={16} /><span>Bayar{amount != null ? ` ${rupiah(amount)}` : ""}</span></button>;
-    else if (j.status === "agreed") action = <button className="btn btn-sm btn-block" onClick={() => moveJob(c.id, "in_progress")}>🧪 Simulasikan: penyedia mulai</button>;
-    else if (j.status === "in_progress") action = <button className="btn btn-sm btn-block" onClick={() => moveJob(c.id, "done")}>🧪 Simulasikan: penyedia selesai</button>;
+    else if (j.status === "agreed") action = c.live ? <div className="text-sm muted">Menunggu {c.otherName} mulai mengerjakan.</div> : <button className="btn btn-sm btn-block" onClick={() => moveJob(c.id, "in_progress")}>🧪 Simulasikan: penyedia mulai</button>;
+    else if (j.status === "in_progress") action = c.live ? <div className="text-sm muted">{c.otherName} sedang mengerjakan. Konfirmasi muncul setelah ditandai selesai.</div> : <button className="btn btn-sm btn-block" onClick={() => moveJob(c.id, "done")}>🧪 Simulasikan: penyedia selesai</button>;
     else if (j.status === "done" && !confirmed) action = <button className="cta cta-sm !w-full" onClick={() => setReviewing(true)}><BadgeCheck size={16} /><span>Konfirmasi selesai &amp; beri ulasan</span></button>;
   } else {
-    if (!paid) action = <div className="text-sm muted">Menunggu peminta membayar. Kamu boleh mulai kalau sepakat bayar di akhir.</div>;
-    else if (j.pay?.method === "direct" && j.pay.status === "marked_paid") action = <button className="cta cta-sm !w-full" onClick={() => receivePay(c.id)}><HandCoins size={16} /><span>Konfirmasi uang diterima</span></button>;
-    if (!action && j.status === "agreed") action = <button className="cta cta-sm !w-full" onClick={() => moveJob(c.id, "in_progress")}>Mulai kerjakan</button>;
-    else if (!action && j.status === "in_progress") action = <button className="cta cta-sm !w-full" onClick={() => moveJob(c.id, "done")}>Tandai selesai</button>;
-    else if (!action && j.status === "done" && !confirmed) action = <div className="text-sm muted">Menunggu peminta mengonfirmasi dan memberi ulasan.</div>;
-    if (!paid && j.status === "agreed") action = (<>{action}<button className="btn btn-sm btn-block" onClick={() => moveJob(c.id, "in_progress")}>Mulai kerjakan</button></>);
+    const note = !paid && j.status !== "done" ? <div className="text-sm muted">Belum dibayar. Kamu boleh mulai kalau sepakat bayar di akhir.</div> : null;
+    let main: React.ReactNode = null;
+    if (j.pay?.method === "direct" && j.pay.status === "marked_paid") main = <button className="cta cta-sm !w-full" onClick={() => receivePay(c.id)}><HandCoins size={16} /><span>Konfirmasi uang diterima</span></button>;
+    else if (j.status === "agreed") main = <button className="cta cta-sm !w-full" onClick={() => moveJob(c.id, "in_progress")}>Mulai kerjakan</button>;
+    else if (j.status === "in_progress") main = <button className="cta cta-sm !w-full" onClick={() => moveJob(c.id, "done")}>Tandai selesai</button>;
+    else if (j.status === "done" && !confirmed) main = <div className="text-sm muted">Menunggu peminta mengonfirmasi dan memberi ulasan.</div>;
+    action = note || main ? <>{note}{main}</> : null;
   }
 
   return (
@@ -184,7 +188,16 @@ function JobHero({ c }: { c: Conversation }) {
         {j.pay?.method === "oper" && sim("Sandbox")}
       </div>
       {contactOpen(j) && <ContactCard c={c} />}
-      {action && !j.reportedAt && <div className="mt-3 grid gap-2">{action}</div>}
+      {action && !j.reportedAt && (
+        <div className="mt-3 grid gap-2" aria-busy={busy} data-busy={busy || undefined}>
+          {action}
+        </div>
+      )}
+      {busy && c.live && (
+        <div className="sync-note">
+          <Spinner /> Menyimpan ke server…
+        </div>
+      )}
       {j.reportedAt && !confirmed && (
         <div className="notice notice-warn mt-3">
           <Flag size={15} className="flex-none" />
@@ -255,6 +268,40 @@ function ReasonSheet({ open, title, note, reasons, cta, onClose, onSend }: { ope
         </button>
       </div>
     </Sheet>
+  );
+}
+
+function Spinner() {
+  return <span className="spin" aria-hidden="true" />;
+}
+
+/** Status sambungan ke server untuk percakapan live. */
+function LiveChip({ status }: { status: string }) {
+  const label = status === "ok" ? "Tersambung" : status === "loading" ? "Menyambungkan…" : "Offline, mencoba lagi";
+  return (
+    <span className={`live-chip ${status === "ok" ? "ok" : status === "loading" ? "wait" : "off"}`} title={status === "ok" ? "Pesan tersimpan di server dan terlihat di akun lawan bicara" : "Pesan disimpan di perangkat dan dikirim saat tersambung"}>
+      {status === "loading" ? <Spinner /> : <i />}
+      {label}
+    </span>
+  );
+}
+
+function ChatSkeleton() {
+  return (
+    <div className="page chat-room" aria-busy="true" aria-label="Memuat percakapan">
+      <div className="wa-panel">
+        <div className="chat-head wa-head">
+          <span className="skeleton w-9 h-9 rounded-full" />
+          <span className="skeleton h-4 w-40" />
+        </div>
+        <div className="chat-scroll wa-body grid gap-3 content-start pt-4">
+          <span className="skeleton h-10 w-2/3" />
+          <span className="skeleton h-10 w-1/2 justify-self-end" />
+          <span className="skeleton h-16 w-3/4" />
+          <p className="text-sm muted text-center">Memuat percakapan…</p>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -336,7 +383,7 @@ function ReviewSheet({ open, name, onClose, onSend }: { open: boolean; name: str
 export default function ChatRoom() {
   const { id } = useParams<{ id: string }>();
   const reduce = useReducedMotion();
-  const { allConvs, allServices, sendText, sendNeedCard, acceptQuote, myQuote, setView, model, ready, persona, report } = useStore();
+  const { allConvs, allServices, sendText, sendNeedCard, acceptQuote, myQuote, setView, model, ready, persona, report, liveStatus, msgPending, convSync, decideOrder } = useStore();
   const c = allConvs.find((x) => x.id === id);
   const [text, setText] = useState("");
   const [needOpen, setNeedOpen] = useState(false);
@@ -352,7 +399,7 @@ export default function ChatRoom() {
     end.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "end" });
   }, [c?.messages.length, reduce]);
 
-  if (!ready) return <div className="skeleton h-40 mt-6" />;
+  if (!ready || (!c && liveStatus === "loading")) return <ChatSkeleton />;
   if (!c)
     return (
       <div className="page page-narrow">
@@ -380,9 +427,10 @@ export default function ChatRoom() {
           )}
           <span className="text-xs muted flex items-center gap-1">
             {p?.verified && <BadgeCheck size={12} className="text-[var(--success)]" />}
-            {c.myRole === "requester" ? (p ? <Meta items={[`${p.completed} pekerjaan selesai`, `balas ±${p.replyMin ?? "?"} mnt`]} /> : "Penyedia") : "Peminta, dari papan Sekitar"}
+            {c.myRole === "requester" ? (p ? <Meta items={[`${p.completed} pekerjaan selesai`, `balas ±${p.replyMin ?? "?"} mnt`]} /> : "Penyedia") : c.live ? "Peminta" : "Peminta, dari papan Sekitar"}
           </span>
         </div>
+        {c.live && <LiveChip status={convSync(c.id) === "error" ? "offline" : liveStatus} />}
       </div>
 
       <div className="chat-scroll wa-body">
@@ -394,6 +442,31 @@ export default function ChatRoom() {
           </span>
           <span className="link">Lihat</span>
         </Link>
+      )}
+
+      {c.orderReq?.status === "waiting" && (
+        <div className="order-req mt-3">
+          <ClipboardList size={18} className="flex-none" />
+          <div className="min-w-0 flex-1">
+            <b className="block text-sm">{c.myRole === "provider" ? "Pesanan masuk lewat Pesan sekarang" : `Menunggu ${c.otherName} menerima pesanan`}</b>
+            <span className="text-sm muted">
+              {c.orderReq.price != null ? `${rupiah(c.orderReq.price)}${c.orderReq.unit ? ` / ${c.orderReq.unit}` : ""}` : "Tarif sesuai profil"}
+              {c.myRole === "requester" && " · penjual membalas dari akunnya sendiri"}
+            </span>
+          </div>
+          {c.myRole === "provider" ? (
+            <div className="flex gap-2 flex-none">
+              <button className="btn btn-sm" disabled={convSync(c.id) === "sending"} onClick={() => decideOrder(c.id, false)}>
+                Tolak
+              </button>
+              <button className="cta cta-sm" disabled={convSync(c.id) === "sending"} onClick={() => decideOrder(c.id, true)}>
+                {convSync(c.id) === "sending" ? <Spinner /> : <Check size={15} />} Terima
+              </button>
+            </div>
+          ) : (
+            <Spinner />
+          )}
+        </div>
       )}
 
       <JobHero c={c} />
@@ -413,9 +486,11 @@ export default function ChatRoom() {
                   return q ? <QuoteCardView q={q} conv={c} svc={svc} onDecide={(ok) => acceptQuote(c.id, q.id, ok)} /> : null;
                 })()
               ) : (
-                <div className={`bubble ${side}`}>
+                <div className={`bubble ${side}`} data-pending={(side === "out" && c.live && convSync(c.id) && msgPending(c.id, m.id)) || undefined}>
                   {open ? m.text : maskContacts(m.text ?? "").text}
-                  <time>{fmtTime(m.at)}</time>
+                  <time>
+                    {side === "out" && c.live && convSync(c.id) && msgPending(c.id, m.id) ? (convSync(c.id) === "error" ? "Gagal, mencoba lagi…" : "Mengirim…") : fmtTime(m.at)}
+                  </time>
                 </div>
               );
             return (

@@ -10,6 +10,7 @@ import { AssistantPanel } from "@/components/AssistantPanel";
 import { ResultsMap, roadPath, type Pin, type Track } from "@/components/ResultsMap";
 import { Avatar, BackLink, Meta, Sheet, cleanTitle } from "@/components/ui";
 import { etaMinutes, orderPhase, pathKm, pointAt, tripProgress, verbFor } from "@/lib/orders";
+import { isLiveProvider } from "@/lib/live";
 import { useStore } from "@/lib/store";
 
 const hm = (t: number | null) => (t ? new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "");
@@ -77,7 +78,11 @@ export default function OrderPage() {
   const pins: Pin[] = track ? [] : [{ n: 1, id: svc.id, lat: prov.lat, lng: prov.lng, title: p.name }];
 
   const head = {
-    waiting: [`Menunggu konfirmasi ${p.name}…`, "Pesananmu sudah terkirim. Penjual biasanya membalas dalam beberapa detik."],
+    waiting: o.declined
+      ? [`${p.name} menolak pesanan ini`, "Coba cari jadwal lain lewat chat, atau pesan jasa lain."]
+      : isLiveProvider(svc.providerId)
+        ? [`Menunggu konfirmasi ${p.name}…`, `Pesananmu sudah masuk ke akun ${p.name}. Halaman ini berubah begitu dia menerima.`]
+        : [`Menunggu konfirmasi ${p.name}…`, "Pesananmu sudah terkirim. Penjual biasanya membalas dalam beberapa detik."],
     accepted: [`${p.name} menerima pesananmu`, `Bersiap berangkat untuk ${verbFor(svc)}.`],
     otw: [`${p.name} dalam perjalanan`, null],
     arrived: [`${p.name} sudah sampai`, "Temui penjual di lokasimu."],
@@ -108,13 +113,19 @@ export default function OrderPage() {
             <i />
             <Avatar name={p.name} size={72} />
           </div>
-          <h1 className="h1 mt-6">Menunggu konfirmasi {p.name}</h1>
-          <p className="muted text-base mt-2">Pesananmu sudah terkirim. Penjual biasanya membalas dalam beberapa detik.</p>
+          <h1 className="h1 mt-6">{head[0]}</h1>
+          <p className="muted text-base mt-2">{head[1]}</p>
+          {o.declined ? (
+            <Link href={`/chat/${o.convId}`} className="btn mt-4">
+              Buka chat
+            </Link>
+          ) : (
           <span className="dots mt-4 muted" aria-hidden="true">
             <i />
             <i />
             <i />
           </span>
+          )}
           <div className="order-card order-wait-card">
             <div className="flex items-center gap-3">
               <Avatar name={p.name} size={40} />

@@ -11,7 +11,7 @@ import { useState } from "react";
 import { useStore, type Role } from "@/lib/store";
 
 export default function Me() {
-  const { role, set, persona, area, theme, myProviderServices, allConvs, reset, toast, orders, prefs, allServices, plans } = useStore();
+  const { role, set, persona, area, theme, myProviderServices, allConvs, resetDemo, resetting, toast, orders, prefs, allServices, plans } = useStore();
   const planCount = plans.filter((x) => !x.done).length;
   const prefServices = allServices.filter((x) => prefs.includes(x.id));
   const p = persona.providerId ? provider(persona.providerId) : null;
@@ -152,13 +152,11 @@ export default function Me() {
             <span className="flex-1 row-title">Mode gelap</span>
             <button className="switch" role="switch" aria-checked={theme === "dark"} aria-label="Mode gelap" onClick={() => set("theme", theme === "dark" ? "light" : "dark")} />
           </div>
-          <button className="row-link w-full text-left" onClick={reset}>
-            <span className="row-ico">
-              <RotateCcw size={16} />
-            </span>
+          <button className="row-link w-full text-left" disabled={resetting} aria-busy={resetting} onClick={() => void resetDemo()}>
+            <span className="row-ico">{resetting ? <span className="spin" aria-hidden="true" /> : <RotateCcw size={16} />}</span>
             <span className="flex-1">
-              <b className="row-title">Reset data demo</b>
-              <span className="row-sub">Hapus chat, postingan, dan jasa buatan sendiri di perangkat ini</span>
+              <b className="row-title">{resetting ? "Mereset data demo…" : "Reset data demo"}</b>
+              <span className="row-sub">Kembalikan semua chat, pesanan, dan jasa buatan sendiri ke kondisi awal, di semua perangkat</span>
             </span>
           </button>
         </div>

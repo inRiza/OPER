@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@google-cloud/firestore": "^9.4.1",
     "@oper/agent": "*",
     "@oper/be": "*",
     "leaflet": "^1.9.4",

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, ChevronDown, Home, LogOut, MessageCircle, Moon, Newspaper, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Store, Sun, User } from "lucide-react";
+import { CalendarDays, ChevronDown, Home, LogOut, MessageCircle, Moon, Newspaper, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, RotateCcw, Search, Store, Sun, User } from "lucide-react";
 import { areaShort } from "@oper/be/domain";
 import { useStore } from "@/lib/store";
 import { Logo } from "./Logo";
@@ -38,7 +38,8 @@ const TITLES: [RegExp, string][] = [
 const active = (path: string, href: string) => (href === "/beranda" ? path === "/beranda" : path.startsWith(href) || (href === "/search" && path.startsWith("/s/")) || (href === "/me" && path.startsWith("/order")));
 
 function UserMenu() {
-  const { persona, role, area, signOut, set, toast } = useStore();
+  const { persona, role, area, signOut, set, toast, resetDemo, resetting } = useStore();
+  const [confirmReset, setConfirmReset] = useState(false);
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -80,6 +81,20 @@ function UserMenu() {
             <Link role="menuitem" href="/me" className="user-item" onClick={() => setOpen(false)}>
               <User size={15} /> Akun saya
             </Link>
+            <button
+              role="menuitem"
+              className="user-item"
+              disabled={resetting}
+              onClick={async () => {
+                if (!confirmReset) return setConfirmReset(true);
+                await resetDemo();
+                setConfirmReset(false);
+                setOpen(false);
+              }}
+            >
+              {resetting ? <span className="spin" aria-hidden="true" /> : <RotateCcw size={15} />}
+              {resetting ? "Mereset data demo…" : confirmReset ? "Yakin? Klik lagi untuk reset" : "Reset data demo"}
+            </button>
             <button
               role="menuitem"
               className="user-item text-[var(--danger)]"
