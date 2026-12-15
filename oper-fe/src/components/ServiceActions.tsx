@@ -20,8 +20,8 @@ export function ServiceActions({ s, large = false, className = "" }: { s: Servic
       <span className="flex-1" />
       {canBuy ? (
         <>
-          <button type="button" className={`btn ${large ? "" : "btn-sm"}`} onClick={() => router.push(`/chat/${openServiceChat(s.id)}`)}>
-            <MessageCircle size={large ? 17 : 15} /> Chat
+          <button type="button" className={`btn ${large ? "" : "btn-sm"}`} aria-label="Chat penjual" onClick={() => router.push(`/chat/${openServiceChat(s.id)}`)}>
+            <MessageCircle size={large ? 17 : 15} /> <span className="btn-label">Chat</span>
           </button>
           <button
             type="button"
@@ -32,7 +32,7 @@ export function ServiceActions({ s, large = false, className = "" }: { s: Servic
             }}
           >
             <ShoppingBag size={large ? 17 : 15} />
-            <span>Pesan sekarang</span>
+            <span>Pesan<span className="cta-more"> sekarang</span></span>
           </button>
         </>
       ) : (

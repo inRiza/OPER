@@ -4,24 +4,29 @@ import Link from "next/link";
 import { Photo } from "@/components/Photo";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { BadgeCheck, Clock3, Grid3x3, HelpCircle, MessageSquareText, Star, Store } from "lucide-react";
+import { BadgeCheck, Clock3, Grid3x3, HelpCircle, MessageSquareText, Pencil, Pin, Star, Store } from "lucide-react";
 import { catLabel, timeAgo } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { CatIcon } from "@/components/icons";
 import { ServiceCard } from "@/components/ServiceCard";
 import { Avatar, BackLink, Empty } from "@/components/ui";
-import { portfolio, seedReviews } from "@/lib/portfolio";
+import { seedReviews } from "@/lib/portfolio";
+import { gallery } from "@/lib/workshots";
 import { useStore } from "@/lib/store";
 
 type Tab = "work" | "reviews" | "services";
 
 export default function ProviderProfile() {
   const { id } = useParams<{ id: string }>();
-  const { allServices, reviews, ready } = useStore();
+  const { allServices, isPaused, reviews, ready, shots: myShots, profiles, replies, myProviderId } = useStore();
+  const own = id === myProviderId;
+  const prof = profiles[id];
   const [tab, setTab] = useState<Tab>("work");
   const p = provider(id);
-  const services = allServices.filter((s) => s.providerId === id);
-  const shots = useMemo(() => portfolio(id, allServices), [id, allServices]);
+  const services = allServices.filter((s) => s.providerId === id && (own || !isPaused(s.id)));
+  const shots = useMemo(() => gallery(id, allServices, myShots, prof), [id, allServices, myShots, prof]);
+  const replyMin = prof?.replyMin !== undefined ? prof.replyMin : p.replyMin;
+  const hasSamples = shots.some((x) => x.kind === "sample");
   const all = useMemo(() => [...reviews.filter((r) => r.providerId === id), ...seedReviews(id)], [reviews, id]);
   const mineCount = reviews.filter((r) => r.providerId === id).length;
   const rating = all.length ? all.reduce((a, r) => a + r.stars, 0) / all.length : null;
@@ -61,13 +66,14 @@ export default function ProviderProfile() {
         </h1>
         <p className="text-sm muted mt-1 flex flex-wrap gap-x-3 gap-y-1">
           <span>Bergabung {p.joined}</span>
-          {p.replyMin != null && (
+          {replyMin != null && (
             <span className="inline-flex items-center gap-1">
-              <Clock3 size={12} /> balas ±{p.replyMin} mnt
+              <Clock3 size={12} /> balas ±{replyMin < 60 ? `${replyMin} mnt` : `${replyMin / 60} jam`}
             </span>
           )}
           <span>{services.length} layanan</span>
         </p>
+        {prof?.bio && <p className="provider-bio">{prof.bio}</p>}
         <div className="chips-wrap mt-2">
           {[...new Set(services.map((s) => s.category))].map((c) => (
             <span key={c} className="pill pill-brand">
@@ -75,7 +81,12 @@ export default function ProviderProfile() {
             </span>
           ))}
         </div>
-        {services[0] && (
+        {own && (
+          <Link href="/me/kelola" className="cta mt-3">
+            <Pencil size={16} /> Kelola halamanku
+          </Link>
+        )}
+        {!own && services[0] && (
           <Link href={`/s/${services[0].id}`} className="btn btn-block mt-3">
             <MessageSquareText size={16} /> Lihat layanan &amp; chat
           </Link>
@@ -94,16 +105,22 @@ export default function ProviderProfile() {
         <>
           <div className="ig-grid">
             {shots.map((s) => (
-              <Link key={s.id} href={`/s/${s.serviceId}`} className="ig-tile has-photo" style={{ background: s.tone }}>
+              <Link key={s.id} href={s.serviceId ? `/s/${s.serviceId}` : "#"} className="ig-tile has-photo">
                 <Photo src={s.photo} alt={s.caption} />
+                {s.pinned && (
+                  <span className="shot-badge" aria-label="Disematkan">
+                    <Pin size={10} /> sematan
+                  </span>
+                )}
+                {!s.pinned && s.kind === "job" && <span className="shot-badge job">dari pekerjaan di Oper</span>}
                 <span className="ig-cap">
                   <b>{s.caption}</b>
-                  <small>{s.daysAgo} hari lalu</small>
+                  <small>{s.daysAgo ? `${s.daysAgo} hari lalu` : "hari ini"}</small>
                 </span>
               </Link>
             ))}
           </div>
-          <p className="footnote mt-2">🧪 Foto contoh dari Unsplash untuk penyedia seed. Penyedia nyata mengunggah foto hasil kerjanya sendiri.</p>
+          {hasSamples && <p className="footnote mt-2">🧪 Sebagian foto adalah contoh dari Unsplash untuk penyedia seed. Foto unggahan penyedia tampil paling depan.</p>}
         </>
       )}
 
@@ -126,6 +143,12 @@ export default function ProviderProfile() {
                 </div>
               )}
               {r.comment && <p className="text-sm mt-2">{r.comment}</p>}
+              {replies[r.id] && (
+                <div className="review-reply">
+                  <b>Balasan {p.name}</b>
+                  <p>{replies[r.id]}</p>
+                </div>
+              )}
               {r.id.startsWith("seed-") ? <p className="text-xs muted mt-1">🧪 contoh</p> : <p className="text-xs text-[var(--success)] mt-1">Dari pekerjaan terkonfirmasi di Oper</p>}
             </article>
           ))}

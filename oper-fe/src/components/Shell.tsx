@@ -11,12 +11,12 @@ import { Logo } from "./Logo";
 import { ModelPicker } from "./ModelPicker";
 import { Avatar, Toast } from "./ui";
 
-const LINKS = [
+const LINKS: { href: string; label: string; icon: typeof Home; sideOnly?: boolean }[] = [
   { href: "/beranda", label: "Beranda", icon: Home },
   { href: "/search", label: "Cari", icon: Search },
   { href: "/feed", label: "Sekitar", icon: Newspaper },
   { href: "/chat", label: "Chat", icon: MessageCircle },
-  { href: "/agenda", label: "Agenda", icon: CalendarDays },
+  { href: "/agenda", label: "Agenda", icon: CalendarDays, sideOnly: true },
   { href: "/me", label: "Saya", icon: User },
 ];
 
@@ -31,6 +31,7 @@ const TITLES: [RegExp, string][] = [
   [/^\/p\//, "Profil penyedia"],
   [/^\/need\/new/, "Posting kebutuhan"],
   [/^\/me\/services\/new/, "Tawarkan jasa"],
+  [/^\/me\/kelola/, "Kelola halaman"],
   [/^\/me/, "Akun saya"],
   [/^\/status/, "Status fitur"],
 ];
@@ -158,9 +159,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className="tabbar" aria-label="Navigasi utama">
-        {LINKS.map((l) => {
+        {LINKS.filter((l) => !l.sideOnly).map((l) => {
           const I = l.icon;
-          const on = active(path, l.href);
+          // Di HP, Agenda tinggal di halaman Saya.
+          const on = active(path, l.href) || (l.href === "/me" && path.startsWith("/agenda"));
           return (
             <Link key={l.href} href={l.href} aria-current={on ? "page" : undefined}>
               <I size={20} strokeWidth={on ? 2 : 1.75} />

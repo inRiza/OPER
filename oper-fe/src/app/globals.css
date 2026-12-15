@@ -213,7 +213,7 @@
 @media (min-width: 1024px) {
   .top-title { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
   .user-btn-text { display: block; }
-  .shell > .page:not(.agent-page):not(.chat-room) { max-width: 1120px; margin-inline: auto; }
+  .shell > .page:not(.agent-page):not(.chat-room):not(.page-browse) { max-width: 1120px; margin-inline: auto; }
 }
 .topbar-inner { height: var(--topbar-h); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 var(--gutter); }
 
@@ -254,9 +254,8 @@
   .sidebar a.side-link[aria-current="page"] { background: var(--surface); color: var(--brand-ink); font-weight: 600; box-shadow: var(--shadow-sm), inset 3px 0 0 var(--brand); }
   .sidebar .tab-badge { position: static; margin-left: auto; box-shadow: none; }
   .wide-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
-  .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
 }
-@media (min-width: 1600px) { .card-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); }
 .panel { background: var(--subtle); border: 1px solid var(--line); border-radius: var(--r-card); }
@@ -1091,12 +1090,17 @@ body::after { display: none; }
 .section-title, .sheet-title, .top-title { font-family: var(--font-app); font-weight: 700; letter-spacing: -0.02em; }
 .kcard-head { font-family: var(--font-app); font-weight: 600; letter-spacing: 0; }
 .top-title { font-family: var(--font-serif); font-weight: 400; letter-spacing: -0.01em; }
-.cta { border: 0; box-shadow: none; border-radius: 999px; }
+.cta { border: 0; box-shadow: none; border-radius: 999px; white-space: nowrap; }
 .cta:not(:disabled):hover { background: var(--brand-lo); }
 .cta:not(:disabled):active { transform: scale(0.98); box-shadow: none; }
 .btn { border: 1px solid var(--line-strong); box-shadow: none; border-radius: 999px; }
 .btn:not(:disabled):hover { background: var(--subtle); }
 .btn:not(:disabled):active { transform: scale(0.98); box-shadow: none; }
+/* Aksi kartu jasa: label memendek di kartu sempit, tidak pernah patah baris */
+.svc-actions { container-type: inline-size; }
+.svc-actions .btn, .svc-actions .cta { flex-shrink: 0; }
+@container (max-width: 300px) { .svc-actions .cta-more { display: none; } }
+@container (max-width: 250px) { .svc-actions .btn-label { display: none; } .svc-actions .btn-sm { padding: 0 10px; } }
 .btn-soft { background: var(--brand-soft); color: var(--brand-ink); border-color: transparent; }
 .btn-soft:not(:disabled):hover { background: var(--brand-tint); border-color: transparent; }
 .icon-btn { border-color: var(--line); }
@@ -1149,8 +1153,8 @@ body::after { display: none; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: var(--subtle); }
 .seg button { min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); }
 .seg button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
-.tabbar { grid-template-columns: repeat(6, 1fr); }
-.tabbar a { font-size: 10.5px; }
+.tabbar { grid-template-columns: repeat(5, 1fr); }
+.tabbar a { font-size: 11px; }
 
 /* Peta landing (versi modern) */
 .lm { background: #eef0eb; font-family: var(--font-app); }
@@ -1276,3 +1280,59 @@ body::after { display: none; }
 .hero-dot-legend i { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 1px #17211c; }
 .hero-dot-legend i.p { background: var(--lime); } .hero-dot-legend i.s { background: #1f6e4a; margin-left: 4px; }
 @media (prefers-reduced-motion: reduce) { .hero-dot.ping::after { animation: none; } }
+
+/* Telusuri: daftar + peta hasil di layar lebar */
+.page-browse > * { width: 100%; max-width: 720px; margin-inline: auto; }
+.browse-layout { display: block; }
+.browse-map { display: none; }
+.browse-hit { position: relative; border-radius: var(--r-card); transition: box-shadow 150ms ease; }
+.browse-num { display: none; }
+.browse-row { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+@media (min-width: 1024px) {
+  .browse-row { flex-wrap: wrap; overflow: visible; mask-image: none; }
+}
+@media (min-width: 1200px) {
+  .page-browse > * { max-width: 1560px; }
+  .browse-layout { display: grid; grid-template-columns: minmax(0, 600px) minmax(360px, 1fr); gap: 24px; align-items: start; }
+  .browse-map { display: flex; flex-direction: column; gap: 8px; position: sticky; top: calc(var(--topbar-h, 64px) + 16px); height: calc(100dvh - var(--topbar-h, 64px) - 32px); }
+  .browse-map .map-box { flex: 1; min-height: 0; border-radius: var(--r-card); }
+  .browse-map-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+  .browse-num { display: grid; place-items: center; position: absolute; z-index: 1; left: -10px; top: -8px; width: 24px; height: 24px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--ink); font-size: 11.5px; font-weight: 700; }
+  .browse-hit.on { box-shadow: 0 0 0 2px var(--brand); }
+  .browse-hit.on .browse-num { background: var(--lime); }
+}
+
+/* Kelola halaman penyedia */
+.manage-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.manage-tabs { grid-template-columns: repeat(4, 1fr); }
+.manage-tabs button span { white-space: nowrap; }
+@media (max-width: 420px) { .manage-tabs button { flex-direction: column; gap: 2px; font-size: 11.5px; } }
+.manage-svc.paused { opacity: 0.72; background: var(--subtle); }
+.manage-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-2); }
+.pkg-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 72px 36px; gap: 6px; align-items: center; }
+.upload-cta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px; border-radius: var(--r-card); border: 1.5px dashed var(--brand-line, var(--line-strong)); background: var(--brand-soft); }
+.manage-grid { border-radius: var(--r-card); overflow: hidden; }
+.shot-badge { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; position: absolute; z-index: 1; left: 6px; top: 6px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; background: #fffe; color: #17211c; }
+.shot-badge.job { background: var(--lime); }
+.shot-badge.sample { background: #0007; color: #fff; }
+.shot-tools { position: absolute; z-index: 1; right: 6px; top: 6px; display: flex; gap: 4px; }
+.shot-tools .icon-btn { background: #fffe; }
+.shot-tools .icon-btn.on { background: var(--lime); color: #17211c; }
+.draft-img { width: 100%; max-height: 300px; object-fit: cover; border-radius: var(--r-card); }
+.review-reply { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--brand); border-radius: 0 10px 10px 0; background: var(--subtle); font-size: 13.5px; }
+.review-reply b { display: block; font-size: 12px; color: var(--brand-ink); margin-bottom: 2px; }
+.provider-bio { margin-top: 8px; font-size: 14px; line-height: 1.55; color: var(--ink-soft); }
+.manage-cta { display: flex; align-items: center; gap: 12px; padding: 14px; }
+.manage-head > div { flex: 1 1 200px; }
+@media (max-width: 560px) { .manage-head .manage-view { flex: 1 1 100%; } }
+
+/* Satu-satunya tombol bertekan di app: pintu masuk Agen Cari, di sebelah kolom cari */
+.browse-top { display: flex; gap: 10px; align-items: stretch; }
+.browse-top .browse-search { flex: 1; min-width: 0; }
+.agent-launch { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 0 16px; border-radius: 999px; background: var(--lime); color: #17211c; font-size: 14.5px; font-weight: 700; white-space: nowrap; border: 1.5px solid #17211c; box-shadow: 3px 3px 0 #17211c; transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out); }
+.agent-launch:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #17211c; }
+.agent-launch:active { transform: translate(3px, 3px); box-shadow: 0 0 0 #17211c; }
+.agent-launch:focus-visible { outline: 3px solid var(--brand); outline-offset: 3px; }
+.agent-launch svg { animation: agent-twinkle 2.8s ease-in-out infinite; }
+@keyframes agent-twinkle { 0%, 100% { transform: rotate(0) scale(1); } 50% { transform: rotate(-12deg) scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .agent-launch svg { animation: none; } }
