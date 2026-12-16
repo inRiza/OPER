@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, BadgeCheck, Check, ClipboardList, Flag, HandCoins, Info, MessageCircle, ShieldAlert, ShieldCheck, Star, UserRound, Wallet } from "lucide-react";
+import { ArrowUp, BadgeCheck, Check, ChevronDown, ClipboardList, Flag, HandCoins, Info, MessageCircle, ShieldAlert, ShieldCheck, Star, UserRound, Wallet } from "lucide-react";
 import { rupiah } from "@oper/be/domain";
 import { provider, type Service } from "@oper/be/seed";
 import type { NeedCard } from "@oper/agent/parse";
@@ -114,6 +114,10 @@ function QuoteCardView({ q, conv, svc, onDecide }: { q: Quote; conv: Conversatio
 const STEPS = ["Disepakati", "Dibayar", "Dikerjakan", "Selesai", "Dikonfirmasi"];
 const TAGS = ["Tepat waktu", "Harga sesuai", "Ramah", "Rapi"];
 
+/** Status pekerjaan per percakapan yang sudah dilihat (panel boleh diciutkan). Bertahan selama tab terbuka. */
+const seenJob = new Map<string, string>();
+const AUTO_FOLD_MS = 6000;
+
 function JobHero({ c }: { c: Conversation }) {
   const { moveJob, payJob, receivePay, confirmJob, cancelJob, report, convSync } = useStore();
   const busy = convSync(c.id) === "sending";
@@ -121,6 +125,33 @@ function JobHero({ c }: { c: Conversation }) {
   const [reviewing, setReviewing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [reporting, setReporting] = useState(false);
+  // Panel terbuka saat status berubah, lalu menciut sendiri setelah sempat dibaca.
+  const jk = c.job ? [c.job.status, c.job.pay?.status ?? "", c.job.confirmedAt ? 1 : 0, c.job.reportedAt ? 1 : 0].join("|") : "";
+  const [open, setOpen] = useState(() => seenJob.get(c.id) !== jk);
+  const [pinned, setPinned] = useState(false);
+  const [hover, setHover] = useState(false);
+  const [lastKey, setLastKey] = useState(jk);
+  if (lastKey !== jk) {
+    setLastKey(jk);
+    if (seenJob.get(c.id) !== jk) {
+      setOpen(true);
+      setPinned(false);
+    }
+  }
+  const hold = pinned || hover || busy || paying || reviewing || cancelling || reporting;
+  useEffect(() => {
+    if (!open || hold || !jk) return;
+    const t = setTimeout(() => {
+      seenJob.set(c.id, jk);
+      setOpen(false);
+    }, AUTO_FOLD_MS);
+    return () => clearTimeout(t);
+  }, [open, hold, jk, c.id]);
+  const toggle = () => {
+    seenJob.set(c.id, jk);
+    setPinned(!open);
+    setOpen(!open);
+  };
   if (!c.job) return null;
   if (c.job.status === "cancelled")
     return (
@@ -163,15 +194,44 @@ function JobHero({ c }: { c: Conversation }) {
     else if (j.status === "done" && !confirmed) main = <div className="text-sm muted">Menunggu peminta mengonfirmasi dan memberi ulasan.</div>;
     action = note || main ? <>{note}{main}</> : null;
   }
+  const needMe = !j.reportedAt && (isProvider ? (j.pay?.method === "direct" && j.pay.status === "marked_paid") || j.status === "agreed" || j.status === "in_progress" : !paid || (j.status === "done" && !confirmed));
+  const stepNow = STEPS[Math.max(0, Math.min(idx, 5) - 1)];
 
   return (
-    <motion.div className="job-hero job-panel mt-3" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-      <div className="flex items-center gap-2">
-        <p className="eyebrow">
+    <motion.div
+      className="job-hero job-panel mt-3"
+      data-open={open || undefined}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      onPointerEnter={() => open && setHover(true)}
+      onPointerLeave={() => setHover(false)}
+      onFocus={() => open && setHover(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setHover(false)}
+    >
+      <button type="button" className="job-head" aria-expanded={open} onClick={toggle}>
+        <span className="eyebrow">
           <span className="live-dot" /> Pekerjaan tercatat
-        </p>
-        <span className="ml-auto text-xs muted tabular">{new Date(j.agreedAt).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
-      </div>
+        </span>
+        {open ? (
+          <span className="ml-auto text-xs muted tabular">{new Date(j.agreedAt).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+        ) : (
+          <span className="job-mini ml-auto">
+            <span className="job-dots" aria-hidden>
+              {STEPS.map((s, i) => <i key={s} data-on={i < idx || undefined} />)}
+            </span>
+            <span className="text-sm truncate">
+              <b>{stepNow}</b>
+              {amount != null && <span className="muted"> · {rupiah(amount)}</span>}
+            </span>
+            {needMe && <span className="job-need">Perlu tindakanmu</span>}
+          </span>
+        )}
+        <ChevronDown size={16} className="job-chev flex-none" aria-hidden />
+        <span className="sr-only">{open ? "Ciutkan" : "Buka"} detail pekerjaan</span>
+      </button>
+      <AnimatePresence initial={false}>
+      {open && (
+      <motion.div key="body" className="job-body" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
       <ol className="steps steps-5 mt-3">
         {STEPS.map((s, i) => (
           <li key={s} data-state={i < idx ? "done" : i === idx ? "current" : "next"}>
@@ -244,6 +304,9 @@ function JobHero({ c }: { c: Conversation }) {
           </span>
         </div>
       )}
+      </motion.div>
+      )}
+      </AnimatePresence>
       <PaySheet open={paying} amount={amount} onClose={() => setPaying(false)} onPay={(m) => (payJob(c.id, m), setPaying(false))} />
       <ReviewSheet open={reviewing} name={c.otherName} onClose={() => setReviewing(false)} onSend={(r) => (confirmJob(c.id, r), setReviewing(false))} />
     </motion.div>

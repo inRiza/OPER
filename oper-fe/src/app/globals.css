@@ -1479,3 +1479,25 @@ a.cmp-cell:hover { text-decoration: underline; text-underline-offset: 2px; }
 .sync-note { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--muted); }
 .order-req { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--brand-soft); }
 @media (max-width: 520px) { .order-req { flex-wrap: wrap; } .order-req > .flex { width: 100%; justify-content: flex-end; } }
+
+/* Panel pekerjaan bisa diciutkan: terbuka saat status berubah, menciut setelah dibaca */
+.job-panel { padding: 10px 14px; }
+.job-panel[data-open] { padding: 14px 16px 16px; }
+.job-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; text-align: left; border-radius: var(--r-ctl); }
+.job-head .eyebrow { margin: 0; flex: none; }
+.job-head:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.job-chev { color: var(--muted); transition: transform 0.2s var(--ease-out); }
+.job-head[aria-expanded="true"] .job-chev { transform: rotate(180deg); }
+.job-mini { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.job-dots { display: flex; gap: 3px; flex: none; }
+.job-dots i { width: 14px; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.job-dots i[data-on] { background: var(--brand); }
+.job-need { flex: none; padding: 2px 8px; border-radius: var(--r-tag); background: var(--brand-soft); color: var(--brand-ink); font-size: 12px; font-weight: 600; }
+.job-body { overflow: hidden; }
+@media (max-width: 480px) {
+  .job-head .eyebrow { display: none; }
+  .job-panel:not([data-open]) .job-head .job-mini { margin-left: 0; }
+  .job-head[aria-expanded="true"] .eyebrow { display: inline-flex; }
+  .job-mini .muted { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .job-chev { transition: none; } }
