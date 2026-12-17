@@ -1,13 +1,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight, BadgeCheck, CheckCircle2, ClipboardList, HandCoins, Map as MapIcon, Megaphone, MessageCircle, MessagesSquare, Scale, Search, SearchX, ShieldCheck, Store, UserRound, Users } from "lucide-react";
+import { ArrowRight, BadgeCheck, Check, CheckCircle2, ClipboardList, HandCoins, Map as MapIcon, Megaphone, MessageCircle, MessagesSquare, Scale, Search, SearchX, Sparkles, Store } from "lucide-react";
 import { AREAS, CATEGORIES } from "@oper/be/domain";
 import { Logo } from "@/components/Logo";
 import { Photo } from "@/components/Photo";
 import { DemoPhone } from "@/components/landing/DemoPhone";
 import { HeroSearch } from "@/components/landing/HeroSearch";
 import { LandingMap } from "@/components/landing/LandingMap";
-import { AnnouncementBar, FlowTabs, LandingHeader } from "@/components/landing/Interactive";
+import { AnnouncementBar, FlowTabs, LandingHeader, Reveal } from "@/components/landing/Interactive";
 import { photoFor } from "@/lib/photos";
 import { StreetPattern } from "@/components/landing/StreetPattern";
 
@@ -69,12 +69,11 @@ const FEATURES = [
   { icon: <Megaphone size={20} />, title: "Papan Butuh dua arah", text: "Tidak ketemu? Posting kebutuhan + fee, biar penyedia sekitar yang datang." },
 ];
 
-const TRUST = [
-  { icon: <UserRound size={18} />, tier: "Tamu", can: "Jelajah, cari, dan lihat profil jasa" },
-  { icon: <Users size={18} />, tier: "Akun", can: "Chat, posting kebutuhan, simpan jasa" },
-  { icon: <ShieldCheck size={18} />, tier: "Nomor terverifikasi", can: "Menawarkan jasa dan mengirim penawaran" },
-  { icon: <BadgeCheck size={18} />, tier: "Berpengalaman", can: "≥ 3 pekerjaan selesai dengan konfirmasi" },
-];
+const ASKED = [
+  { name: "Bu Rina", meta: "0,4 km · balas ±5 mnt", reply: "Bisa besok 09.00", price: "Rp7.000/kg", state: "best" },
+  { name: "Laundry Kilat", meta: "0,9 km · balas ±10 mnt", reply: "Hari ini 16.00", price: "Rp7.500/kg", state: "in" },
+  { name: "Mas Dodi", meta: "1,2 km", reply: "Menunggu balasan", price: null, state: "wait" },
+] as const;
 
 const FAQ = [
   { q: "Apakah Oper hanya untuk mahasiswa?", a: "Tidak. Warga, usaha kecil, dan mahasiswa memakai akun, alur, dan aturan yang sama. Oper tidak menanyakan status atau institusi." },
@@ -285,28 +284,105 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="kepercayaan" className="scroll-mt-24 border-y border-line bg-white py-9 sm:py-24">
+        <section id="agen" className="scroll-mt-24 border-y border-line bg-white py-9 sm:py-24">
           <div className={container}>
-            <SectionHead title="Satu aturan untuk semua. Tanpa KTP." sub="Kepercayaan dibangun dari hal yang bisa dibuktikan: nomor terverifikasi, pekerjaan selesai, foto hasil kerja, dan ulasan pelanggan. Status atau institusi tidak dipakai." />
-            <ol className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4" aria-label="Tingkat kepercayaan, dari tamu sampai berpengalaman">
-              {TRUST.map((t, i) => (
-                <li key={t.tier} className="relative rounded-[16px] border border-line bg-kertas p-3.5 sm:rounded-[20px] sm:p-5">
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-9 w-9 place-items-center sm:h-11 sm:w-11 [&>svg]:h-[17px] [&>svg]:w-[17px] sm:[&>svg]:h-5 sm:[&>svg]:w-5 rounded-full border-2 border-dashed border-moss bg-white text-moss" style={{ transform: `rotate(${[-8, 5, -4, 7][i]}deg)` }}>{t.icon}</span>
-                    <span className="font-hand text-[14px] text-moss sm:text-[17px]">tingkat {i + 1}</span>
-                  </div>
-                  <p className="mt-2.5 font-serif text-[15.5px] leading-snug sm:mt-4 sm:text-[19px]">{t.tier}</p>
-                  <p className="mt-1 text-[12px] leading-snug text-muted sm:text-[14px] sm:leading-relaxed">{t.can}</p>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-6 grid gap-2.5 text-[12.5px] text-ink-soft sm:mt-10 sm:grid-cols-3 sm:gap-4 sm:text-[14px]">
-              {["Tidak mengumpulkan KTP, status, institusi, atau lokasi real-time", "Isi chat tidak dikirim ke AI; kontak disamarkan sebelum diproses", "Mengikuti prinsip UU No. 27/2022 tentang Pelindungan Data Pribadi"].map((t) => (
-                <p key={t} className="flex gap-3">
-                  <ShieldCheck size={18} className="mt-0.5 shrink-0 text-moss" />
-                  {t}
+            <SectionHead title="Biar Oper yang carikan. Tidak ketemu, biar penyedia yang datang." sub="Agen Cari menanyakan ke beberapa penyedia sekaligus dan mengumpulkan penawarannya. Kalau belum ada yang cocok, posting kebutuhanmu dan tunggu tawaran masuk." />
+            <div className="grid gap-3 sm:gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+              <div className="relative overflow-hidden rounded-[22px] border border-line bg-kertas p-5 sm:rounded-[28px] sm:p-8">
+                <p className="flex items-center gap-2 text-[13px] font-semibold text-moss">
+                  <Sparkles size={16} /> Agen Cari
                 </p>
-              ))}
+                <h3 className="mt-2 font-serif text-[22px] leading-tight sm:text-[32px]">Tanya tiga penyedia sekaligus, bukan satu per satu.</h3>
+                <div className="mt-5 grid gap-2.5 sm:mt-7">
+                  <p className="ml-auto max-w-[85%] rounded-[16px] rounded-br-[6px] bg-forest px-4 py-2.5 text-[13.5px] text-white sm:text-[14.5px]">laundry antar jemput, max 8rb/kg, dekat Sekeloa</p>
+                  <p className="max-w-[88%] rounded-[16px] rounded-bl-[6px] border border-line bg-white px-4 py-2.5 text-[13.5px] sm:text-[14.5px]">Ada 3 yang cocok. Sudah kutanyakan jadwal dan total biayanya:</p>
+                  <ul className="grid gap-2" aria-label="Penyedia yang ditanyakan agen">
+                    {ASKED.map((a, i) => (
+                      <li key={a.name}>
+                        <Reveal delay={150 + i * 220}>
+                        <div className={`flex items-center gap-3 rounded-[14px] border bg-white px-3.5 py-2.5 ${a.state === "best" ? "border-moss shadow-[0_0_0_3px_color-mix(in_srgb,var(--moss)_14%,transparent)]" : "border-line"}`}>
+                          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-[12px] font-bold text-brand-lo">{a.name.split(" ").map((w) => w[0]).join("").slice(0, 2)}</span>
+                          <span className="min-w-0 flex-1">
+                            <b className="block truncate text-[14px]">{a.name}</b>
+                            <span className="block truncate text-[12px] text-muted">{a.meta}</span>
+                          </span>
+                          <span className="text-right">
+                            {a.price ? <b className="block text-[14px] tabular-nums">{a.price}</b> : <span className="lp-typing" aria-hidden><i /><i /><i /></span>}
+                            <span className="block text-[12px] text-muted">{a.reply}</span>
+                          </span>
+                        </div>
+                        </Reveal>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <span className="ink-sticker inline-flex min-h-10 items-center gap-1.5 rounded-full bg-lime px-4 text-[13.5px] font-semibold text-ink">
+                      <Check size={15} /> Pilih Bu Rina
+                    </span>
+                    <span className="text-[12.5px] text-muted">Dua lainnya dibalas sopan otomatis.</span>
+                  </div>
+                </div>
+                <ul className="mt-6 grid gap-2 border-t border-line pt-5 text-[13px] text-ink-soft sm:grid-cols-3 sm:gap-4 sm:text-[14px]">
+                  {["Paham bahasa sehari-hari, slang harga, dan typo", "Penawaran dikumpulkan jadi tabel banding", "Tidak memesan apa pun tanpa kamu tekan tombolnya"].map((t) => (
+                    <li key={t} className="flex gap-2.5">
+                      <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-moss" />
+                      {t}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="relative overflow-hidden rounded-[22px] bg-forest p-5 text-white sm:rounded-[28px] sm:p-8">
+                <StreetPattern tone="dark" />
+                <div className="relative">
+                  <p className="flex items-center gap-2 text-[13px] font-semibold text-lime">
+                    <Megaphone size={16} /> Posting kebutuhan
+                  </p>
+                  <h3 className="mt-2 font-serif text-[22px] leading-tight sm:text-[32px]">Tidak ada di daftar? Tulis saja kebutuhanmu.</h3>
+                  <div className="mt-5 space-y-3 text-ink sm:mt-7">
+                    <div className="ticket -rotate-[1.2deg] p-4">
+                      <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-info">
+                        <ClipboardList size={14} /> Kartu kebutuhan
+                      </p>
+                      <p className="mt-1 text-[15px] font-semibold">Jahit resleting jaket, hari ini</p>
+                      <p className="text-[13px] text-muted">Cisitu · fee Rp30.000</p>
+                    </div>
+                    <Reveal delay={200}>
+                      <p className="flex items-center gap-2 pl-1 text-[13px] text-white/80">
+                        <span className="relative flex h-2.5 w-2.5">
+                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-lime opacity-60 motion-reduce:animate-none" />
+                          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-lime" />
+                        </span>
+                        Dikabarkan ke 4 penjahit di sekitar Cisitu
+                      </p>
+                    </Reveal>
+                    <Reveal delay={450}>
+                      <div className="ticket ml-auto w-[90%] rotate-[1.4deg] p-4">
+                        <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-moss">
+                          <HandCoins size={14} /> 2 penawaran masuk
+                        </p>
+                        <p className="mt-1 text-[14px]">
+                          <b>Bu Yati</b> <span className="text-muted">· Rp25.000, jam 15.00</span>
+                        </p>
+                        <p className="text-[14px]">
+                          <b>Jahit Ceu Nining</b> <span className="text-muted">· Rp30.000, jam 13.00</span>
+                        </p>
+                      </div>
+                    </Reveal>
+                  </div>
+                  <ul className="mt-6 space-y-2 text-[13px] text-white/80 sm:text-[14px]">
+                    {["Tulis bebas, dirapikan jadi kartu berisi waktu, lokasi, dan fee", "Muncul di papan Sekitar milik penyedia yang cocok", "Penawaran masuk lewat chat, kamu tinggal pilih"].map((t) => (
+                      <li key={t} className="flex gap-2.5">
+                        <CheckCircle2 size={17} className="mt-0.5 shrink-0 text-lime" />
+                        {t}
+                      </li>
+                    ))}
+                  </ul>
+                  <Link href="/masuk?mode=demo" className="ink-sticker mt-6 inline-flex min-h-11 items-center gap-2 rounded-full bg-lime px-5 text-[14px] font-semibold text-ink hover:bg-[#e0ea78]">
+                    Coba posting <ArrowRight size={16} />
+                  </Link>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -395,7 +471,7 @@ export default function Landing() {
             <div>
               <p className="font-hand text-[19px] text-lime">Jelajah</p>
               <ul className="mt-2 space-y-1.5 text-[13px] text-white/65 sm:mt-3 sm:space-y-2.5 sm:text-[14px]">
-                {[["#masalah", "Masalah"], ["#cara-kerja", "Cara kerja"], ["#fitur", "Fitur"], ["#kepercayaan", "Kepercayaan"], ["#faq", "FAQ"]].map(([h, l]) => (
+                {[["#masalah", "Masalah"], ["#cara-kerja", "Cara kerja"], ["#fitur", "Fitur"], ["#agen", "Agen Cari"], ["#faq", "FAQ"]].map(([h, l]) => (
                   <li key={h}>
                     <a href={h} className="hover:text-white">
                       {l}

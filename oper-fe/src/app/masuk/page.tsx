@@ -6,7 +6,7 @@ import { LoginForm } from "./LoginForm";
 
 export const metadata: Metadata = { title: "Masuk ke Oper" };
 
-const POINTS = ["Jasa di sekitarmu dengan tarif, jadwal, dan area dalam format seragam", "Kesepakatan tercatat lewat kartu kebutuhan dan kartu penawaran", "Tanpa KTP: kepercayaan dari nomor terverifikasi dan pekerjaan selesai"];
+const POINTS = ["Jasa di sekitarmu dengan tarif, jadwal, dan area dalam format seragam", "Kesepakatan tercatat lewat kartu kebutuhan dan kartu penawaran", "Agen Cari menanyakan ke beberapa penyedia sekaligus, atau posting kebutuhanmu"];
 
 export default function LoginPage() {
   return (
