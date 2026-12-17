@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ArrowRight, Menu, X } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { Logo } from "@/components/Logo";
 
 export const NAV_LINKS = [
   { href: "#masalah", label: "Masalah" },
   { href: "#cara-kerja", label: "Cara kerja" },
   { href: "#fitur", label: "Fitur" },
-  { href: "#kepercayaan", label: "Kepercayaan" },
+  { href: "#agen", label: "Agen Cari" },
   { href: "#faq", label: "FAQ" },
 ];
 
@@ -53,18 +54,23 @@ export function AnnouncementBar() {
 }
 
 const navItem = "relative inline-flex min-h-10 items-center rounded-full px-3.5 text-[14px] font-medium transition-colors";
+const EASE = "ease-[cubic-bezier(0.2,0.8,0.2,1)]";
 
 export function LandingHeader() {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
+  const reduce = useReducedMotion();
+  // Saat klik menu, abaikan pembaruan dari observer sampai gulir halus selesai.
+  const lockUntil = useRef(0);
 
   useEffect(() => {
-    const on = () => setScrolled(window.scrollY > 8);
+    const on = () => setScrolled(window.scrollY > 24);
     on();
     window.addEventListener("scroll", on, { passive: true });
     const io = new IntersectionObserver(
       (entries) => {
+        if (performance.now() < lockUntil.current) return;
         for (const e of entries) if (e.isIntersecting) setCurrent(`#${e.target.id}`);
       },
       { rootMargin: "-45% 0px -50% 0px" },
@@ -79,18 +85,49 @@ export function LandingHeader() {
     };
   }, []);
 
+  const go = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
+    const el = document.getElementById(href.slice(1));
+    if (!el) return;
+    e.preventDefault();
+    setOpen(false);
+    setCurrent(href);
+    lockUntil.current = e.timeStamp + 900;
+    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    history.replaceState(null, "", href);
+  };
+
+  // Menciut jadi pil mengambang di tengah setelah halaman digulir.
+  const pill = scrolled && !open;
+
   return (
-    <header className={`sticky top-0 z-40 border-b bg-kertas/85 backdrop-blur-md transition-colors ${scrolled || open ? "border-line" : "border-transparent"}`}>
-      <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center gap-6 px-5 sm:px-8 lg:px-12">
+    <header className={`sticky top-0 z-40 transition-[padding] duration-500 motion-reduce:transition-none ${EASE} ${pill ? "px-3 pt-2.5 sm:px-5 sm:pt-3" : "px-0 pt-0"}`}>
+      <div
+        className={`mx-auto flex w-full items-center gap-6 border backdrop-blur-md transition-[max-width,height,padding,border-radius,background-color,border-color,box-shadow] duration-500 motion-reduce:transition-none ${EASE} ${
+          pill
+            ? "h-14 max-w-[940px] rounded-[28px] border-line bg-white/85 pl-5 pr-2 shadow-[0_14px_34px_-18px_#17211c55]"
+            : `h-16 max-w-[1280px] rounded-[0px] bg-kertas/85 px-5 shadow-none sm:px-8 lg:px-12 ${open ? "border-x-transparent border-t-transparent border-b-line" : "border-transparent"}`
+        }`}
+      >
         <Link href="/" aria-label="Oper, halaman utama" className="shrink-0">
-          <Logo size={28} />
+          <Logo size={pill ? 26 : 28} />
         </Link>
         <nav aria-label="Halaman" className="hidden items-center gap-0.5 lg:flex">
-          {NAV_LINKS.map((l) => (
-            <a key={l.href} href={l.href} aria-current={current === l.href ? "location" : undefined} className={`${navItem} ${current === l.href ? "bg-white text-ink shadow-[0_1px_2px_#17211c14]" : "text-muted hover:text-ink"}`}>
-              {l.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((l) => {
+            const on = current === l.href;
+            return (
+              <a key={l.href} href={l.href} onClick={(e) => go(e, l.href)} aria-current={on ? "location" : undefined} className={`${navItem} ${on ? "text-ink" : "text-muted hover:text-ink"}`}>
+                {on && (
+                  <motion.span
+                    layoutId="lp-nav-pill"
+                    aria-hidden
+                    className={`absolute inset-0 rounded-full ${pill ? "bg-kertas" : "bg-white shadow-[0_1px_2px_#17211c14]"}`}
+                    transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 34 }}
+                  />
+                )}
+                <span className="relative">{l.label}</span>
+              </a>
+            );
+          })}
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <Link href="/masuk" className="hidden min-h-10 items-center rounded-full px-4 text-[14px] font-semibold text-ink hover:bg-black/5 sm:inline-flex">
@@ -105,9 +142,9 @@ export function LandingHeader() {
         </div>
       </div>
       {open && (
-        <nav aria-label="Menu" className="border-t border-line bg-kertas px-4 pb-4 pt-2 lg:hidden">
+        <nav aria-label="Menu" className="border-b border-line bg-kertas px-4 pb-4 pt-2 lg:hidden">
           {NAV_LINKS.map((l) => (
-            <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="flex min-h-12 items-center rounded-xl px-3 text-[15px] font-medium text-ink hover:bg-white">
+            <a key={l.href} href={l.href} onClick={(e) => go(e, l.href)} className="flex min-h-12 items-center rounded-xl px-3 text-[15px] font-medium text-ink hover:bg-white">
               {l.label}
             </a>
           ))}

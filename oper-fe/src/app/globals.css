@@ -1501,3 +1501,11 @@ a.cmp-cell:hover { text-decoration: underline; text-underline-offset: 2px; }
   .job-mini .muted { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .job-chev { transition: none; } }
+
+/* Titik mengetik untuk balasan yang masih ditunggu (landing Agen Cari) */
+.lp-typing { display: inline-flex; gap: 3px; padding: 4px 0; }
+.lp-typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); opacity: 0.4; animation: lp-typing 1.2s infinite ease-in-out; }
+.lp-typing i:nth-child(2) { animation-delay: 0.15s; }
+.lp-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes lp-typing { 0%, 60%, 100% { opacity: 0.35; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .lp-typing i { animation: none; } }
