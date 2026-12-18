@@ -12,7 +12,23 @@ import { modelLabel } from "@oper/be/agent/models";
 import { useStore } from "@/lib/store";
 import { EngineChip, Meta, cleanTitle } from "./ui";
 
-type Turn = { role: "user" | "assistant"; content: string; flagged?: boolean; mode?: "ai" | "rules"; error?: boolean };
+type Turn = { role: "user" | "assistant"; content: string; flagged?: boolean; mode?: "ai" | "rules"; error?: boolean; filtered?: string[]; blocked?: string | null };
+
+/** Metadata akhir stream agen: hasil guard angka, guard keluaran, dan penolakan guardrail. */
+export type StreamMeta = { text: string; flagged: boolean; mode: "ai" | "rules"; filtered?: string[]; blocked?: "banned" | "injection" | "offtopic" | null };
+export const RATE_LIMITED = "Kamu sudah banyak bertanya ke agen dalam waktu singkat. Coba lagi sekitar semenit lagi ya.";
+
+const BLOCK_LABEL: Record<string, string> = { banned: "Jasa tidak diizinkan", injection: "Aturan agen tidak bisa diubah", offtopic: "Di luar layanan Oper" };
+/** Label kecil di bawah jawaban agen: apa yang disaring atau kenapa permintaan ditolak. */
+export function GuardPills({ flagged, filtered, blocked }: { flagged?: boolean; filtered?: string[]; blocked?: string | null }) {
+  return (
+    <>
+      {blocked && <span className="pill pill-warning">{BLOCK_LABEL[blocked] ?? "Ditolak guardrail"}</span>}
+      {flagged && <span className="pill pill-warning">Sebagian angka disaring guard</span>}
+      {!!filtered?.length && <span className="pill pill-warning">Disaring: {filtered.join(", ")}</span>}
+    </>
+  );
+}
 
 export const SEP = "\u001e";
 
@@ -81,6 +97,10 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed, ideas:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: q, history, model, sources: cites.map((s, i) => ({ ...publicSummary(s), n: i + 1, id: s.id })) }),
       });
+      if (res.status === 429) {
+        setTurns((t) => [...t.slice(0, -1), { role: "assistant", content: RATE_LIMITED, error: true }]);
+        return;
+      }
       if (!res.ok || !res.body) throw new Error(String(res.status));
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -94,8 +114,8 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed, ideas:
       }
       const [, tail] = acc.split(SEP);
       if (tail) {
-        const fin = JSON.parse(tail) as { text: string; flagged: boolean; mode: "ai" | "rules" };
-        setTurns((t) => [...t.slice(0, -1), { role: "assistant", content: fin.text, flagged: fin.flagged, mode: fin.mode }]);
+        const fin = JSON.parse(tail) as StreamMeta;
+        setTurns((t) => [...t.slice(0, -1), { role: "assistant", content: fin.text, flagged: fin.flagged, mode: fin.mode, filtered: fin.filtered, blocked: fin.blocked }]);
       }
     } catch {
       setTurns((t) => [...t.slice(0, -1), { role: "assistant", content: "AI sedang tidak tersedia. Hasil pencarian dan bandingkan tetap bisa dipakai.", error: true }]);
@@ -166,7 +186,7 @@ export function AssistantPanel({ sources, context, onCite, onClose, seed, ideas:
                     <div className="mt-3 grid gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         <EngineChip mode={t.error ? null : (t.mode ?? null)} />
-                        {t.flagged && <span className="pill pill-warning">Sebagian angka disaring guard</span>}
+                        <GuardPills flagged={t.flagged} filtered={t.filtered} blocked={t.blocked} />
                       </div>
                       {!t.error && (
                         <div className="flex gap-2 flex-wrap">
