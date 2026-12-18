@@ -4,7 +4,6 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY oper-fe/package.json oper-fe/
 COPY oper-be/package.json oper-be/
-COPY oper-agent/package.json oper-agent/
 RUN npm ci --no-audit --no-fund
 
 FROM node:22-alpine AS build

@@ -1,48 +1,35 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { withNeighbors, type AreaCode } from "@oper/be/domain";
-import { PROVIDERS, SERVICES, provider, seedNeeds, type Need, type Service } from "@oper/be/seed";
-import type { NeedCard } from "@oper/agent/parse";
-import { DEFAULT_MODEL, type ModelId } from "@oper/agent/models";
+import { withNeighbors, type AreaCode, type CategoryCode } from "@oper/be/domain";
+import { PROVIDERS, SERVICES, provider, registerProviders, seedNeeds, type Need, type Provider, type Service } from "@oper/be/seed";
+import type { NeedCard } from "@oper/be/agent/parse";
+import { DEFAULT_MODEL, type ModelId } from "@oper/be/agent/models";
 import { simAnswer } from "./sim";
 import { ACCEPT_AFTER, DEPART_AFTER, DUR, comesToUser, type Order } from "./orders";
-import { fromLive, isLiveProvider, localId, mergeLive, stable, toLive, type LiveConv } from "./live";
+import { serviceInput } from "./serviceInput";
+import { fromLive, isLiveProvider, localId, mergeLive, stable, toLive, type LiveConv } from "@oper/be/live";
 
 export type LiveStatus = "off" | "loading" | "ok" | "offline";
 const WAIT_FOREVER = 8.64e15;
 
-export type Role = "requester" | "provider";
-export type QuoteStatus = "sent" | "accepted" | "declined" | "superseded" | "withdrawn";
-export type JobStatus = "agreed" | "in_progress" | "done" | "cancelled";
+import type { Conversation, Job, Msg, Payment, PayMethod, PayStatus, Quote, QuoteStatus, JobStatus, Review, Role } from "@oper/be/chat";
+export type { Conversation, Job, Msg, Payment, PayMethod, PayStatus, Quote, QuoteStatus, JobStatus, Review, Role };
 
-export type Quote = { id: string; price: number | null; unit: string | null; when: string | null; note: string | null; status: QuoteStatus; from: "me" | "them"; at: number };
-export type Msg = { id: string; from: "me" | "them" | "system"; kind: "text" | "need_card" | "quote" | "system"; text?: string; card?: NeedCard; quoteId?: string; at: number };
-export type PayMethod = "direct" | "oper";
-export type PayStatus = "marked_paid" | "received" | "held" | "released" | "refunded";
-export type Payment = { method: PayMethod; status: PayStatus; amount: number | null; at: number };
-export type Review = { id: string; providerId: string; by: string; stars: number; tags: string[]; comment: string; at: number; category?: string };
-export type Job = { status: JobStatus; agreedAt: number; startedAt?: number; doneAt?: number; cancelledAt?: number; confirmedAt?: number; reportedAt?: number; pay?: Payment; review?: Review };
-export type Conversation = {
-  id: string;
-  serviceId: string | null;
-  needId: string | null;
-  myRole: Role;
-  otherName: string;
-  otherProviderId: string | null;
-  messages: Msg[];
-  quotes: Quote[];
-  job: Job | null;
-  feedback: { fulfilled: boolean; recommend: boolean } | null;
-  unread: number;
-  lastAt: number;
-  /** Ada kalau percakapan ini disimpan di server dan dibagi dengan akun lawan bicara. */
-  live?: { requesterId: string; requesterName: string; providerId: string; providerName: string };
-  /** Pesanan lewat "Pesan sekarang" ke penyedia live, menunggu keputusan penyedia. */
-  orderReq?: { price: number | null; unit: string | null; at: number; status: "waiting" | "accepted" | "declined" } | null;
+
+/** Akun dari server (sesi di cookie httpOnly). `providerId` terisi setelah profil penyedia dibuat. */
+export type User = {
+  id?: string;
+  name: string;
+  email: string;
+  role: Role;
+  demo: boolean;
+  providerId?: string | null;
+  /** Profil kebutuhan peminta dari pendaftaran: jenis jasa yang sering dibutuhkan (dipakai Beranda dan Agen Cari). */
+  interests?: CategoryCode[];
+  /** true = lebih suka penyedia yang menjemput/datang. Dipakai urutan hasil dan prompt Agen Cari. */
+  pickupPref?: boolean | null;
 };
-
-export type User = { name: string; email: string; role: Role; demo: boolean };
 /** Rencana peminta: kebutuhan yang dijadwalkan sebelum mencari penyedia. */
 /** Foto hasil kerja yang diunggah penyedia sendiri (disimpan di perangkat untuk prototipe). */
 export type WorkShot = { id: string; providerId: string; serviceId: string | null; convId: string | null; caption: string; img: string; at: number };
@@ -59,7 +46,6 @@ type State = {
   model: ModelId;
   theme: "light" | "dark";
   navCollapsed: boolean;
-  myServices: Service[];
   needs: Need[];
   convs: Conversation[];
   prefs: string[];
@@ -90,7 +76,7 @@ export const todayKey = () => {
 };
 
 function initial(): State {
-  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, myServices: [], needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [], reviews: [], plans: [], svcPatch: {}, shots: [], profiles: {}, replies: {} };
+  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [], reviews: [], plans: [], svcPatch: {}, shots: [], profiles: {}, replies: {} };
 }
 
 type Ctx = ReturnType<typeof useOperState>;
@@ -134,7 +120,8 @@ function useOperState() {
     return () => clearTimeout(t);
   }, [toastMsg]);
 
-  const persona = { ...PERSONA[s.role], name: s.user && !s.user.demo ? s.user.name : PERSONA[s.role].name };
+  // Penyedia aktif = profil penyedia akun ini di server (null sampai mendaftar)
+  const persona = { ...PERSONA[s.role], name: s.user?.name ?? PERSONA[s.role].name, providerId: s.user ? (s.user.providerId ?? null) : PERSONA[s.role].providerId };
   // Identitas untuk percakapan live: peminta = akun yang masuk (akun demo = Sari), penyedia = Pak Asep.
   const reqId = s.user ? (s.user.demo ? "demo:sari" : `u:${s.user.email.toLowerCase()}`) : null;
   const reqName = s.user && !s.user.demo ? s.user.name : PERSONA.requester.name;
@@ -143,11 +130,36 @@ function useOperState() {
     [reqId, reqName],
   );
   const isLive = useCallback((convId: string) => !!s.convs.find((c) => c.id === convId)?.live, [s.convs]);
+
+  // Katalog dari database: layanan yang diterbitkan akun mana pun langsung terlihat semua akun
+  const [catalog, setCatalog] = useState<{ services: Service[]; providers: Provider[] } | null>(null);
+  // true setelah percobaan pertama memuat katalog selesai (berhasil atau gagal → pakai data seed)
+  const [catalogSettled, setCatalogSettled] = useState(false);
+  const refreshCatalog = useCallback(
+    () =>
+      fetch("/api/services", { cache: "no-store" })
+        .then((r) => (r.ok ? (r.json() as Promise<{ services: Service[]; providers: Provider[] }>) : null))
+        .then((d) => {
+          if (!d) return;
+          registerProviders(d.providers);
+          setCatalog(d);
+        })
+        .catch(() => {})
+        .then(() => setCatalogSettled(true)),
+    [],
+  );
+  const userKey = s.user?.id ?? "";
+  useEffect(() => {
+    refreshCatalog();
+  }, [refreshCatalog, userKey]);
+  // Jasa dari database (bukan seed) disimpan di server; suntingan lokal hanya untuk data seed demo.
+  const serverOwned = useMemo(() => new Set((catalog?.providers ?? []).filter((p) => !p.isSeed).map((p) => p.id)), [catalog]);
+
   const svcPatch = useMemo(() => s.svcPatch ?? {}, [s.svcPatch]);
   // Semua jasa yang masih ada (termasuk yang dijeda) dengan suntingan penyedia diterapkan.
   const allServices = useMemo(
     () =>
-      [...s.myServices, ...SERVICES]
+      (catalog?.services ?? SERVICES)
         .filter((x) => !svcPatch[x.id]?.removed)
         .map((x) => {
           const p = svcPatch[x.id];
@@ -158,18 +170,19 @@ function useOperState() {
           void _f;
           return { ...x, ...edit };
         }),
-    [s.myServices, svcPatch],
+    [catalog, svcPatch],
   );
-  const isPaused = useCallback((id: string) => !!svcPatch[id]?.paused, [svcPatch]);
+  const isPaused = useCallback((id: string) => !!svcPatch[id]?.paused || allServices.find((x) => x.id === id)?.status === "paused", [svcPatch, allServices]);
   // Kuota harian (PRD FE-10): penyedia menandai "penuh hari ini"; besok otomatis buka lagi.
   const isFull = useCallback((id: string) => svcPatch[id]?.fullOn === todayKey(), [svcPatch]);
   // Jasa yang tampil di pencarian, beranda, dan Agen Cari: yang dijeda disembunyikan.
-  const listedServices = useMemo(() => allServices.filter((x) => !svcPatch[x.id]?.paused), [allServices, svcPatch]);
+  const listedServices = useMemo(() => allServices.filter((x) => !svcPatch[x.id]?.paused && x.status !== "paused"), [allServices, svcPatch]);
   const myProviderId = persona.providerId ?? "me";
   const myProviderServices = useMemo(
-    () => allServices.filter((x) => x.providerId === "me" || (persona.providerId && x.providerId === persona.providerId)),
+    () => allServices.filter((x) => persona.providerId && x.providerId === persona.providerId),
     [allServices, persona.providerId],
   );
+  const setProviderId = useCallback((providerId: string) => setS((cur) => (cur.user ? { ...cur, user: { ...cur.user, providerId }, role: "provider" } : cur)), []);
 
   const patchConv = useCallback((id: string, fn: (c: Conversation) => Conversation) => {
     setS((cur) => ({ ...cur, convs: cur.convs.map((c) => (c.id === id ? fn(c) : c)) }));
@@ -519,15 +532,33 @@ function useOperState() {
     [s.convs, s.needs, myProviderServices],
   );
 
-  const publishService = useCallback((svc: Omit<Service, "id" | "providerId" | "createdDaysAgo">) => {
-    const id = `s-me-${uid()}`;
-    setS((cur) => ({ ...cur, myServices: [{ ...svc, id, providerId: "me", createdDaysAgo: 0 }, ...cur.myServices] }));
-    return id;
-  }, []);
 
-  const patchService = useCallback((id: string, patch: ServicePatch) => {
-    setS((cur) => ({ ...cur, svcPatch: { ...(cur.svcPatch ?? {}), [id]: { ...(cur.svcPatch ?? {})[id], ...patch } } }));
-  }, []);
+  const patchService = useCallback(
+    (id: string, patch: ServicePatch) => {
+      const svc = allServices.find((x) => x.id === id);
+      // Jasa milik akun di database: jeda/hapus/ubah dikirim ke server supaya semua akun melihatnya.
+      if (svc && serverOwned.has(svc.providerId)) {
+        const { paused, removed, fullOn, ...edit } = patch;
+        if ("fullOn" in patch) setS((cur) => ({ ...cur, svcPatch: { ...(cur.svcPatch ?? {}), [id]: { ...(cur.svcPatch ?? {})[id], fullOn } } }));
+        const call = removed
+          ? fetch(`/api/services/${id}`, { method: "DELETE" })
+          : Object.keys(edit).length
+            ? fetch(`/api/services/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...serviceInput({ ...svc, ...edit }), ...(paused !== undefined ? { status: paused ? "paused" : "active" } : {}) }) })
+            : paused !== undefined
+              ? fetch(`/api/services/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: paused ? "paused" : "active" }) })
+              : null;
+        call
+          ?.then(async (r) => {
+            if (!r.ok) toast(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "Perubahan gagal disimpan");
+            return refreshCatalog();
+          })
+          .catch(() => toast("Perubahan gagal disimpan, cek koneksi"));
+        return;
+      }
+      setS((cur) => ({ ...cur, svcPatch: { ...(cur.svcPatch ?? {}), [id]: { ...(cur.svcPatch ?? {})[id], ...patch } } }));
+    },
+    [allServices, serverOwned, refreshCatalog, toast],
+  );
   const addShot = useCallback((shot: Omit<WorkShot, "id" | "at">) => {
     const id = `shot-${uid()}`;
     setS((cur) => ({ ...cur, shots: [{ ...shot, id, at: Date.now() }, ...(cur.shots ?? [])] }));
@@ -650,6 +681,7 @@ function useOperState() {
 
   const signOut = useCallback(() => {
     timers.current.forEach(clearTimeout);
+    fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setS((cur) => ({ ...initial(), theme: cur.theme, model: cur.model }));
   }, []);
 
@@ -848,7 +880,7 @@ function useOperState() {
 
   return {
     ...s, plans: s.plans ?? [], svcPatch, shots: s.shots ?? [], profiles: s.profiles ?? {}, replies: s.replies ?? {}, ready, persona, allServices, listedServices, isPaused, isFull, myProviderId, myProviderServices, convs: visibleConvs, allConvs: s.convs, orders, reviews, liveStatus, msgPending, convSync, resetDemo, resetting, unread, toastMsg,
-    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, decideOrder, agentAsk, agentChoose, askFollowup, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, report, cancelJob, withdrawQuote, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, publishService, patchService, addShot, removeShot, editProfile, replyReview, setView, reset,
+    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, decideOrder, agentAsk, agentChoose, askFollowup, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, report, cancelJob, withdrawQuote, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, patchService, addShot, removeShot, editProfile, replyReview, refreshCatalog, setProviderId, setView, reset, catalogReady: catalogSettled,
     providers: PROVIDERS,
   };
 }

@@ -1,8 +1,8 @@
-import { AREAS, CATEGORIES, type AreaCode, type CategoryCode } from "@oper/be/domain";
-import type { Filters } from "@oper/be/search";
+import { AREAS, CATEGORIES, type AreaCode, type CategoryCode } from "../domain";
+import type { Filters } from "../search";
 import { jsonCall } from "./llm";
 import type { ModelId } from "./models";
-import { parseDraft, parseNeed, parseQuery, parseSchedule, redact, type NeedCard, type ServiceDraft } from "./parse";
+import { numbersIn, parseDraft, parseNeed, parseQuery, parseSchedule, redact, stripContacts, type NeedCard, type ServiceDraft } from "./parse";
 
 export type Mode = "ai" | "rules";
 
@@ -12,21 +12,6 @@ const AREA_LIST = AREAS.map((a) => `${a.code} (${a.label})`).join(", ");
 const isCat = (v: unknown): v is CategoryCode => CATEGORIES.some((c) => c.code === v);
 const isArea = (v: unknown): v is AreaCode => AREAS.some((a) => a.code === v);
 const intOrNull = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : null);
-
-function numbersIn(text: string): number[] {
-  const out: number[] = [];
-  const t = text.toLowerCase();
-  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*(rb|ribu|k|jt|juta)?(?![a-z])/g)) {
-    const raw = m[1];
-    let n = parseFloat(raw.includes(".") && raw.split(".")[1]?.length === 3 ? raw.replace(/\./g, "") : raw.replace(",", "."));
-    if (m[2] === "rb" || m[2] === "ribu" || m[2] === "k") n *= 1000;
-    if (m[2] === "jt" || m[2] === "juta") n *= 1_000_000;
-    out.push(Math.round(n));
-  }
-  const slang: Record<string, number> = { gocap: 50000, goceng: 5000, ceban: 10000, cepek: 100000, noban: 20000 };
-  for (const [w, v] of Object.entries(slang)) if (t.includes(w)) out.push(v);
-  return out;
-}
 
 const inSource = (n: number | null, text: string) => (n == null ? null : numbersIn(text).includes(n) ? n : null);
 
@@ -115,7 +100,7 @@ Jangan mengarang tarif, area, atau jadwal. Token [KONTAK_n] jangan dimasukkan ke
         unit: typeof p.unit === "string" ? p.unit : null,
       }))
     : base.packages;
-  const clean = (s: unknown) => (typeof s === "string" ? s.replace(/\[KONTAK_\d+\]/g, "").trim() : "");
+  const clean = (s: unknown) => (typeof s === "string" ? stripContacts(s) : "");
   const draft: ServiceDraft = {
     category: isCat(out.category) ? out.category : base.category,
     title: clean(out.title).slice(0, 60) || base.title,

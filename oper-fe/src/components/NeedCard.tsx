@@ -2,7 +2,7 @@
 
 import { ClipboardList } from "lucide-react";
 import { areaShort, catLabel, rupiah } from "@oper/be/domain";
-import type { NeedCard } from "@oper/agent/parse";
+import type { NeedCard } from "@oper/be/agent/parse";
 import { Unknown } from "./ui";
 
 export function NeedCardView({ card, side }: { card: NeedCard; side: "in" | "out" }) {

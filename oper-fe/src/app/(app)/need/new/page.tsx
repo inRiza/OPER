@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { ClipboardList, Megaphone } from "lucide-react";
 import { AREAS, CATEGORIES, type AreaCode, type CategoryCode } from "@oper/be/domain";
-import { parseNeed, type NeedCard } from "@oper/agent/parse";
+import { parseNeed, type NeedCard } from "@oper/be/agent/parse";
 import { NeedCardView } from "@/components/NeedCard";
 import { BackLink, EngineChip, Field } from "@/components/ui";
 import { useStore } from "@/lib/store";

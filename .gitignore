@@ -15,3 +15,5 @@ next-env.d.ts
 .omc/
 **/.omc/
 __pycache__/
+# Database lokal (PGlite) saat DATABASE_URL tidak diisi
+.data/

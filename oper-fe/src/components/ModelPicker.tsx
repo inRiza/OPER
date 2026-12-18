@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, Cpu } from "lucide-react";
-import { MODELS, modelLabel } from "@oper/agent/models";
+import { MODELS, modelLabel } from "@oper/be/agent/models";
 import { useStore } from "@/lib/store";
 
 export function ModelPicker() {

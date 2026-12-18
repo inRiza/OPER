@@ -8,7 +8,7 @@ import { publicSummary } from "@oper/be/search";
 import type { Service } from "@oper/be/seed";
 import { priceFrom, provider } from "@oper/be/seed";
 import { rupiah } from "@oper/be/domain";
-import { modelLabel } from "@oper/agent/models";
+import { modelLabel } from "@oper/be/agent/models";
 import { useStore } from "@/lib/store";
 import { EngineChip, Meta, cleanTitle } from "./ui";
 

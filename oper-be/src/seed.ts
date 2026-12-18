@@ -9,9 +9,26 @@ export type Provider = {
   recommendTotal: number;
   replyMin: number | null;
   joined: string;
+  /** Area dasar penyedia (profil). */
+  baseArea?: AreaCode | null;
+  /** true = penyedia contoh tanpa akun (dibalas simulasi). */
+  isSeed?: boolean;
 };
 
-export type Pkg = { name: string; priceMin: number | null; priceMax?: number | null; unit: string | null; note?: string };
+export type Pkg = {
+  name: string;
+  priceMin: number | null;
+  priceMax?: number | null;
+  unit: string | null;
+  note?: string;
+  /** Yang sudah termasuk di paket (mis. lipat, plastik). */
+  includes?: string[];
+  /** Lama pengerjaan (mis. "2 hari", "express 6 jam"). */
+  leadTime?: string | null;
+};
+
+/** Biaya tambahan yang disebut penyedia. `amount` null = nominal belum disebut. */
+export type ExtraFee = { name: string; amount: number | null; condition?: string | null };
 
 export type Service = {
   id: string;
@@ -28,6 +45,18 @@ export type Service = {
   terms: string | null;
   faq: { q: string; a: string }[];
   createdDaysAgo: number;
+  /* ---- Isian knowledge base (opsional untuk data lama) ---- */
+  /** Jemput/datang: area yang dilayani untuk jemput. */
+  pickupAreas?: AreaCode[];
+  minOrder?: string | null;
+  /** `[]` = tidak ada biaya tambahan; `null`/undefined = belum disebut. */
+  extraFees?: ExtraFee[] | null;
+  notServed?: string[];
+  paymentMethods?: string[];
+  aliases?: string[];
+  status?: "active" | "paused";
+  /** ms epoch; dipakai agen untuk menandai data yang mungkin sudah berubah. */
+  updatedAt?: number;
 };
 
 const WD = [1, 2, 3, 4, 5];
@@ -251,7 +280,12 @@ export const seedNeeds = (now: number): Need[] => [
 ];
 
 export const ME: Provider = { id: "me", name: "Kamu", verified: true, completed: 0, recommendYes: 0, recommendTotal: 0, replyMin: null, joined: "Nov 2026" };
-export const provider = (id: string): Provider => PROVIDERS.find((p) => p.id === id) ?? ME;
+/** Penyedia dari database (bukan seed) didaftarkan di sini supaya provider(id) mengenalnya. */
+const REGISTRY = new Map<string, Provider>();
+export function registerProviders(list: Provider[]) {
+  for (const p of list) REGISTRY.set(p.id, p);
+}
+export const provider = (id: string): Provider => REGISTRY.get(id) ?? PROVIDERS.find((p) => p.id === id) ?? ME;
 export const service = (id: string) => SERVICES.find((s) => s.id === id);
 export const priceFrom = (s: Service) => {
   const p = s.packages.map((x) => x.priceMin).filter((x): x is number => x != null);

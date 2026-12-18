@@ -36,8 +36,8 @@ function trigram(a: string, b: string) {
 function textScore(s: Service, q: string) {
   const words = norm(q).split(/\s+/).filter((w) => w.length > 2);
   if (!words.length) return 0;
-  const title = norm(s.title);
-  const body = norm(`${s.description} ${s.terms ?? ""} ${s.packages.map((p) => p.name).join(" ")}`);
+  const title = norm(`${s.title} ${(s.aliases ?? []).join(" ")}`);
+  const body = norm(`${s.description} ${s.terms ?? ""} ${s.packages.map((p) => `${p.name} ${(p.includes ?? []).join(" ")}`).join(" ")} ${(s.aliases ?? []).join(" ")} ${s.faq.map((f) => `${f.q} ${f.a}`).join(" ")}`);
   let score = 0;
   for (const w of words) {
     if (title.includes(w)) score += 1;
@@ -52,6 +52,7 @@ export function searchServices(all: Service[], f: Filters, myArea: AreaCode | nu
   const reach = areas.length ? withNeighbors(areas) : null;
   const out: Result[] = [];
   for (const s of all) {
+    if (s.status === "paused") continue;
     if (f.category && s.category !== f.category) continue;
     if (reach && !s.areas.some((a) => reach.includes(a))) continue;
     const pf = priceFrom(s);
@@ -80,12 +81,19 @@ export function publicSummary(s: Service) {
     provider: p.name,
     areas: s.areas,
     route: s.routeFrom && s.routeTo ? `${s.routeFrom} – ${s.routeTo}` : null,
-    packages: s.packages.map((x) => ({ name: x.name, price_min: x.priceMin, price_max: x.priceMax ?? null, unit: x.unit, note: x.note ?? null })),
+    description: s.description || null,
+    packages: s.packages.map((x) => ({ name: x.name, price_min: x.priceMin, price_max: x.priceMax ?? null, unit: x.unit, note: x.note ?? null, includes: x.includes ?? [], lead_time: x.leadTime ?? null })),
     price_from: priceFrom(s),
     schedule: s.schedule,
     pickup_delivery: s.pickup,
+    pickup_areas: s.pickupAreas ?? [],
+    min_order: s.minOrder ?? null,
+    extra_fees: s.extraFees === undefined ? null : s.extraFees,
+    not_served: s.notServed ?? [],
+    payment_methods: s.paymentMethods ?? [],
     terms: s.terms,
     faq: s.faq,
+    updated_at: s.updatedAt ?? null,
     completed_jobs: p.completed,
     recommend_pct: p.recommendTotal ? Math.round((p.recommendYes / p.recommendTotal) * 100) : null,
     reply_median_min: p.replyMin,

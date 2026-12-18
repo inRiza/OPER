@@ -7,7 +7,7 @@ import { ArrowUp, Check, ListFilter, Crosshair, LoaderCircle, Map as MapIcon, Ma
 import { AREA_CENTER, areaShort, catLabel, distanceKm, isOpenAt, kmText, nearestArea, rupiah, serviceLocation, type LatLng } from "@oper/be/domain";
 import { publicSummary, searchServices, type Filters } from "@oper/be/search";
 import { priceFrom, priceUnit, provider, type Service } from "@oper/be/seed";
-import { parseQuery } from "@oper/agent/parse";
+import { parseQuery } from "@oper/be/agent/parse";
 import { Answer, SEP } from "@/components/AssistantPanel";
 import { ResultsMap, type MapPhase, type Pin } from "@/components/ResultsMap";
 import { RotatingPlaceholder } from "@/components/RotatingPlaceholder";
@@ -56,7 +56,7 @@ function refine(next: Filters, prev: Filters | null): Filters {
 function AgentView({ onBrowse }: { onBrowse: () => void }) {
   const params = useSearchParams();
   const router = useRouter();
-  const { area, set, allServices, listedServices, model, theme, agentAsk, agentChoose, persona, allConvs, placeOrder, prefs } = useStore();
+  const { area, set, allServices, listedServices, catalogReady, model, theme, agentAsk, agentChoose, persona, allConvs, placeOrder, prefs, user } = useStore();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -101,7 +101,13 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
   const patch = (id: string, p: Partial<AgentTurn>) => setTurns((ts) => ts.map((t) => (t.id === id && t.role === "agent" ? { ...t, ...p } : t)));
 
   const prefProviders = useMemo(() => new Set(allServices.filter((x) => prefs.includes(x.id)).map((x) => x.providerId)), [allServices, prefs]);
-  const prefBoost = useCallback((x: Service) => (prefs.includes(x.id) ? 0.6 : prefProviders.has(x.providerId) ? 0.3 : 0), [prefs, prefProviders]);
+  // Profil kebutuhan dari pendaftaran: dipakai sebagai preferensi urutan (setara km), bukan penyaring.
+  const interests = user?.interests;
+  const pickupPref = user?.pickupPref ?? null;
+  const prefBoost = useCallback(
+    (x: Service) => (prefs.includes(x.id) ? 0.6 : prefProviders.has(x.providerId) ? 0.3 : 0) + (pickupPref === true && x.pickup === true ? 0.25 : 0) + (interests?.includes(x.category) ? 0.15 : 0),
+    [prefs, prefProviders, pickupPref, interests],
+  );
 
   const send = useCallback(
     async (raw: string) => {
@@ -148,7 +154,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
 
       try {
         const sources = top.map((h) => ({ ...publicSummary(h.service), n: h.n, id: h.service.id, distance_km: h.km, preferred: prefs.includes(h.service.id) }));
-        const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, history, sources, place, model }) });
+        const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, history, sources, place, model, profile: { interests: interests ?? [], pickupPref } }) });
         if (!res.ok || !res.body) throw new Error(String(res.status));
         const reader = res.body.getReader();
         const dec = new TextDecoder();
@@ -171,7 +177,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
         setBusy(false);
       }
     },
-    [busy, turns, place, model, listedServices, area, me, prefs, prefBoost],
+    [busy, turns, place, model, listedServices, area, me, prefs, prefBoost, interests, pickupPref],
   );
 
   useEffect(() => {
@@ -180,12 +186,13 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
     const open = params.get("open");
     const first = q ?? (cat ? `Cari ${catLabel(cat).toLowerCase()} terdekat` : open ? "Jasa terdekat yang buka sekarang" : null);
     const key = params.toString();
-    if (first && asked.current !== key) {
+    // Tunggu katalog dari server supaya jasa yang baru terbit ikut dicari.
+    if (first && catalogReady && asked.current !== key) {
       asked.current = key;
       send(first);
       router.replace("/search", { scroll: false });
     }
-  }, [params, send, router]);
+  }, [params, send, router, catalogReady]);
 
   const confirmOrder = (h: Hit, convId: string, quoteId: string) => {
     const q = allConvs.find((c) => c.id === convId)?.quotes.find((x) => x.id === quoteId);
@@ -422,6 +429,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
                     key={`ask-${t.id}`}
                     hits={t.hits}
                     initial={suggestQuestion(needOf(turns, ti), t.place, t.filters?.pickup ?? null)}
+                    category={t.filters?.category ?? null}
                     onHover={setActive}
                     onAsk={(ns, q) => {
                       const items = ns.map((n) => t.hits.find((h) => h.n === n)!);

@@ -1,5 +1,6 @@
-import { rupiah } from "@oper/be/domain";
-import type { PublicService } from "@oper/be/search";
+import { rupiah, scheduleText } from "../domain";
+import { UNKNOWN, feesText, knowledgeNumbers, pickupText } from "./knowledge";
+import type { PublicService } from "../search";
 
 export type Source = PublicService & { n: number; id: string };
 
@@ -7,8 +8,60 @@ const DAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 
 const price = (s: Source) => (s.price_from != null ? `${rupiah(s.price_from)}${s.packages.find((p) => p.price_min === s.price_from)?.unit ? "/" + s.packages.find((p) => p.price_min === s.price_from)!.unit : ""}` : null);
 
+const STOP = new Set("yang dan apa ada bisa kak kakak untuk dengan berapa kalau aja nya pakai pake gimana bagaimana tidak gak mau boleh saya aku kamu ini itu juga sudah udah atau dong deh sih kah".split(" "));
+const words = (t: string) => t.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
+
+/** Jawaban FAQ yang paling mirip dengan pertanyaan (≥50% kata kunci cocok). */
+function faqMatch(question: string, s: Source) {
+  const qw = words(question);
+  if (!qw.length) return null;
+  let best: { a: string; score: number } | null = null;
+  for (const f of s.faq) {
+    const fw = new Set(words(f.q));
+    // Skor = bagian kata kunci pertanyaan yang muncul di pertanyaan FAQ
+    const hit = qw.filter((w) => fw.has(w)).length;
+    const score = hit / qw.length;
+    if (hit && score >= 0.5 && (!best || score > best.score)) best = { a: f.a, score };
+  }
+  return best?.a ?? null;
+}
+
+/** Jawaban dari isian terstruktur satu layanan; null bila pertanyaan tidak menyangkut field. */
+function fieldAnswer(question: string, s: Source): string | null {
+  const q = question.toLowerCase();
+  const tag = `**${s.title}** [${s.n}]`;
+  const ns = s.not_served.find((x) => x && q.includes(x.toLowerCase()));
+  if (ns) return `${tag} tidak melayani ${ns}.`;
+  if (/lama|selesai|berapa hari|berapa jam|express|kilat|sampai kapan/.test(q)) {
+    const lt = s.packages.filter((p) => p.lead_time).map((p) => `${p.name}: ${p.lead_time}`);
+    return lt.length ? `${tag}: ${lt.join("; ")}.` : `Lama pengerjaan ${tag} belum disebut, bisa ditanyakan lewat chat.`;
+  }
+  if (/biaya tambahan|ongkir|ongkos|biaya jemput|tambahan/.test(q)) return `Biaya tambahan ${tag}: ${feesText(s)}.`;
+  if (/bayar|qris|transfer|tunai|cash/.test(q)) return s.payment_methods.length ? `${tag} menerima ${s.payment_methods.join(", ")}.` : `Metode bayar ${tag} belum disebut, bisa ditanyakan lewat chat.`;
+  if (/jemput|antar|datang|ke kos|ke lokasi|online/.test(q)) {
+    const t = pickupText(s);
+    return t === UNKNOWN ? `Jemput/datang untuk ${tag} belum disebut, bisa ditanyakan lewat chat.` : `Jemput/datang ${tag}: ${t}.`;
+  }
+  if (/minimal|minimum/.test(q)) return s.min_order ? `Minimal pesanan ${tag}: ${s.min_order}.` : `Minimal pesanan ${tag} belum disebut.`;
+  if (/jam|buka|tutup|hari apa/.test(q)) return s.schedule ? `Jadwal ${tag}: ${scheduleText(s.schedule)}.` : `Jadwal ${tag} belum disebut, bisa ditanyakan lewat chat.`;
+  if (/tarif|harga|berapa|biaya/.test(q)) {
+    const priced = s.packages.filter((p) => p.price_min != null);
+    return priced.length ? `Tarif ${tag}: ${priced.map((p) => `${p.name} ${rupiah(p.price_min!)}${p.unit ? "/" + p.unit : ""}`).join("; ")}.` : `Tarif ${tag} belum disebut, bisa ditanyakan lewat chat.`;
+  }
+  return null;
+}
+
 export function ruleAnswer(question: string, sources: Source[]): string {
   if (!sources.length) return "Belum ada jasa yang cocok di daftar ini. Coba ubah filter, atau posting kebutuhanmu supaya penyedia sekitar yang datang.";
+  // FAQ dulu (jawaban penyedia sendiri), lalu isian terstruktur bila konteksnya satu layanan
+  for (const s of sources) {
+    const a = faqMatch(question, s);
+    if (a) return `**${s.title}** [${s.n}]: ${a}`;
+  }
+  if (sources.length === 1) {
+    const a = fieldAnswer(question, sources[0]);
+    if (a) return a;
+  }
   const q = question.toLowerCase();
   const wantsCheap = /murah|hemat|budget|termurah/.test(q);
   const wantsFast = /cepat|express|kilat|segera|buru|besok|hari ini|sekarang/.test(q);
@@ -55,7 +108,7 @@ export function ruleAnswer(question: string, sources: Source[]): string {
   return lines.join("\n");
 }
 
-function amounts(text: string) {
+export function amounts(text: string) {
   const out: number[] = [];
   for (const m of text.matchAll(/rp\.?\s*(\d[\d.]*)/gi)) out.push(Number(m[1].replace(/\./g, "")));
   for (const m of text.matchAll(/(?<![\d.])(\d+(?:,\d+)?)\s*(rb|ribu|k)(?![a-z])/gi)) out.push(Math.round(parseFloat(m[1].replace(",", ".")) * 1000));
@@ -73,7 +126,8 @@ export function guard(text: string, sources: Source[]): { text: string; flagged:
           const nums = amounts(sentence);
           if (!nums.length) return sentence;
           const cited = [...sentence.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1]));
-          const pool = (cited.length ? sources.filter((s) => cited.includes(s.n)) : sources).flatMap((s) => s.packages.flatMap((p) => [p.price_min, p.price_max]).filter((x): x is number => x != null));
+          // Pool angka sah: tarif paket, biaya tambahan, dan angka di FAQ/syarat/minimal pesanan
+          const pool = (cited.length ? sources.filter((s) => cited.includes(s.n)) : sources).flatMap((s) => knowledgeNumbers(s, amounts));
           if (nums.every((n) => pool.includes(n))) return sentence;
           flagged = true;
           const ref = cited.length ? ` [${cited[0]}]` : "";
