@@ -30,7 +30,7 @@ pickup_delivery (true jika minta antar-jemput/datang ke lokasi, selain itu null)
 q (kata kunci sisa yang bukan kategori/area/harga, atau null), is_question (true jika berbentuk pertanyaan/minta rekomendasi/perbandingan).
 Jangan menebak angka yang tidak ditulis.`,
     text,
-    3000,
+    8000,
     model,
   );
   if (!out) return { filters: base, mode: "rules" };

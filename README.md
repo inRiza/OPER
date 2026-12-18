@@ -48,7 +48,7 @@ npm ci
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), choose **Coba sekarang** (Try now), and sign in with one of the demo accounts. The rule engine works out of the box. To try the OpenAI models, copy [`oper-fe/.env.example`](oper-fe/.env.example) to `oper-fe/.env.local` and set `OPENAI_API_KEY`.
+Open [http://localhost:3000](http://localhost:3000), choose **Coba sekarang** (Try now), and sign in with one of the demo accounts. The rule engine works out of the box. To try the Gemini models, copy [`oper-fe/.env.example`](oper-fe/.env.example) to `oper-fe/.env.local` and set `GEMINI_API_KEY` (from Google AI Studio).
 
 | Workspace | Contents |
 | --- | --- |
