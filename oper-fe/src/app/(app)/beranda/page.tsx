@@ -13,7 +13,9 @@ import { useStore } from "@/lib/store";
 
 export default function Home() {
   const router = useRouter();
-  const { area, set, listedServices: allServices, role, needs, plans } = useStore();
+  const { area, set, listedServices: allServices, role, needs, plans, user } = useStore();
+  const interests = user?.interests ?? [];
+  const pickupPref = user?.pickupPref ?? null;
   const todo = plans.filter((x) => !x.done).length;
   const [q, setQ] = useState("");
   const [pick, setPick] = useState(false);
@@ -23,6 +25,9 @@ export default function Home() {
   const openNow = mounted ? near.filter((s) => isOpenAt(s.schedule) === true).slice(0, 8) : [];
   const fresh = [...near].sort((a, b) => a.createdDaysAgo - b.createdDaysAgo).slice(0, 4);
   const popular = [...near].sort((a, b) => provider(b.providerId).completed - provider(a.providerId).completed).slice(0, 4);
+  // Dari pendaftaran: kategori yang sering dibutuhkan tampil duluan, jasa yang menjemput diutamakan kalau diminta.
+  const cats = [...CATEGORIES].sort((a, b) => Number(interests.includes(b.code)) - Number(interests.includes(a.code)));
+  const forYou = role === "requester" && interests.length ? near.filter((s) => interests.includes(s.category)).sort((a, b) => (pickupPref ? Number(b.pickup === true) - Number(a.pickup === true) : 0)).slice(0, 4) : [];
   const openNeeds = needs.filter((n) => n.status === "open" && n.areas.some((a) => reach.includes(a)));
 
   const go = (text: string) => text.trim() && router.push(`/search?q=${encodeURIComponent(text.trim())}`);
@@ -76,7 +81,7 @@ export default function Home() {
 
       <section className="section !mt-6">
         <div className="cat-grid stagger">
-          {CATEGORIES.map((c) => (
+          {cats.map((c) => (
             <Link key={c.code} href={`/search?cat=${c.code}`} className="cat-tile">
               <span className="cat-ico cat-ico-3d">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -112,6 +117,21 @@ export default function Home() {
           </span>
           <ArrowRight size={18} className="muted" />
         </Link>
+      )}
+
+      {forYou.length > 0 && (
+        <section className="section">
+          <SectionHead title="Sesuai kebutuhanmu" sub={pickupPref ? "Dari pilihanmu saat daftar · yang bisa menjemput duluan" : "Dari pilihanmu saat daftar"}>
+            <Link href="/me#kebutuhan" className="link">
+              Ubah <ChevronRight size={14} />
+            </Link>
+          </SectionHead>
+          <div className="list card-grid">
+            {forYou.map((s) => (
+              <ServiceCard key={s.id} s={s} />
+            ))}
+          </div>
+        </section>
       )}
 
       {openNow.length > 0 && (

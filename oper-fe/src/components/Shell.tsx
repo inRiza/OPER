@@ -8,7 +8,6 @@ import { CalendarDays, ChevronDown, Home, LogOut, MessageCircle, Moon, Newspaper
 import { areaShort } from "@oper/be/domain";
 import { useStore } from "@/lib/store";
 import { Logo } from "./Logo";
-import { ModelPicker } from "./ModelPicker";
 import { Avatar, Toast } from "./ui";
 
 const LINKS: { href: string; label: string; icon: typeof Home; sideOnly?: boolean }[] = [
@@ -37,6 +36,23 @@ const TITLES: [RegExp, string][] = [
 
 const active = (path: string, href: string) => (href === "/beranda" ? path === "/beranda" : path.startsWith(href) || (href === "/search" && path.startsWith("/s/")) || (href === "/me" && path.startsWith("/order")));
 
+/** Switch tema: kenop meluncur dengan pegas (motion), ikon matahari/bulan berganti di dalamnya. */
+function ThemeToggle({ dark, onToggle }: { dark: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={dark} aria-label="Mode gelap" className="theme-switch top-ctl" data-on={dark || undefined} onClick={onToggle}>
+      <Sun size={14} className="theme-switch-ico" aria-hidden />
+      <Moon size={14} className="theme-switch-ico" aria-hidden />
+      <motion.span className="theme-switch-knob" layout transition={{ type: "spring", stiffness: 500, damping: 34, mass: 0.8 }}>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span key={dark ? "moon" : "sun"} className="grid place-items-center" initial={{ rotate: -90, scale: 0.4, opacity: 0 }} animate={{ rotate: 0, scale: 1, opacity: 1 }} exit={{ rotate: 90, scale: 0.4, opacity: 0 }} transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}>
+            {dark ? <Moon size={14} /> : <Sun size={14} />}
+          </motion.span>
+        </AnimatePresence>
+      </motion.span>
+    </button>
+  );
+}
+
 function UserMenu() {
   const { persona, role, area, signOut, set, toast, resetDemo, resetting } = useStore();
   const [confirmReset, setConfirmReset] = useState(false);
@@ -54,7 +70,10 @@ function UserMenu() {
         <Avatar name={persona.name} size={30} />
         <span className="user-btn-text">
           <b>{persona.name}</b>
-          <small>{role === "requester" ? "Peminta" : "Penyedia"} · {areaShort(area)}</small>
+          <span className="user-btn-sub">
+            <span className="role-badge" data-role={role}>{role === "requester" ? "Peminta" : "Penyedia"}</span>
+            <small>{areaShort(area)}</small>
+          </span>
         </span>
         <ChevronDown size={14} className="muted" />
       </button>
@@ -161,10 +180,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </Link>
             <h1 className="top-title">{title}</h1>
             <div className="top-actions">
-              <ModelPicker />
-              <button className="icon-btn top-ctl" aria-label={theme === "dark" ? "Mode terang" : "Mode gelap"} onClick={() => set("theme", theme === "dark" ? "light" : "dark")}>
-                {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
-              </button>
+              <ThemeToggle dark={theme === "dark"} onToggle={() => set("theme", theme === "dark" ? "light" : "dark")} />
               <UserMenu />
             </div>
           </div>

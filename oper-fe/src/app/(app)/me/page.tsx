@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { BadgeCheck, CalendarDays, ChevronRight, LayoutDashboard, Moon, RotateCcw, Store, UserRound, Wrench } from "lucide-react";
-import { areaLabel } from "@oper/be/domain";
-import { provider } from "@oper/be/seed";
+import { AREAS, CATEGORIES, areaLabel, type AreaCode, type CategoryCode } from "@oper/be/domain";
+import { provider, type Service } from "@oper/be/seed";
+import { FIELD_LABEL, completeness } from "@oper/be/kb";
+import { ModelSetting } from "@/components/ModelPicker";
+import { PICKUP_OPTIONS, Select } from "@/components/Select";
 import { ServiceCard } from "@/components/ServiceCard";
 import { Avatar, Meta, SectionHead, Ticker, cleanTitle } from "@/components/ui";
 import { orderPhase, type Order } from "@/lib/orders";
@@ -83,6 +86,10 @@ export default function Me() {
         </section>
       )}
 
+      {role === "requester" && <NeedsSection />}
+
+      <ModelSetting />
+
       <section className="section">
         <SectionHead title="Preferensi" sub="Jasa yang kamu simpan. Agen Cari mengutamakannya saat mencari kebutuhan yang cocok." />
         {prefServices.length ? (
@@ -103,9 +110,9 @@ export default function Me() {
               + Tambah
             </Link>
           </SectionHead>
-          <div className="list card-grid">
+          <div className="grid gap-3">
             {myProviderServices.map((s) => (
-              <ServiceCard key={s.id} s={s} compact />
+              <MyServiceRow key={s.id} s={s} />
             ))}
           </div>
         </section>
@@ -156,7 +163,7 @@ export default function Me() {
             <span className="row-ico">{resetting ? <span className="spin" aria-hidden="true" /> : <RotateCcw size={16} />}</span>
             <span className="flex-1">
               <b className="row-title">{resetting ? "Mereset data demo…" : "Reset data demo"}</b>
-              <span className="row-sub">Kembalikan semua chat, pesanan, dan jasa buatan sendiri ke kondisi awal, di semua perangkat</span>
+              <span className="row-sub">Kembalikan semua chat dan pesanan ke kondisi awal, di semua perangkat (jasa yang sudah terbit tetap ada)</span>
             </span>
           </button>
         </div>
@@ -188,5 +195,117 @@ function OrderRow({ o }: { o: Order }) {
       <span className={`pill ${ph === "done" ? "" : "pill-success"}`}>{label}</span>
       <ChevronRight size={16} className="muted" />
     </Link>
+  );
+}
+
+/** Layanan milik penyedia: status, kelengkapan untuk agen, ubah, jeda/aktifkan (tersimpan di server). */
+function MyServiceRow({ s }: { s: Service }) {
+  const { refreshCatalog, toast } = useStore();
+  const [busy, setBusy] = useState(false);
+  const c = completeness(s);
+  const paused = s.status === "paused";
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/services/${s.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: paused ? "active" : "paused" }) });
+      if (!r.ok) return toast((await r.json()).error ?? "Gagal mengubah status");
+      await refreshCatalog();
+      toast(paused ? "Layanan aktif lagi dan bisa dicari." : "Layanan dijeda. Tidak muncul di pencarian dan agen.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="kb-row" data-paused={paused || undefined}>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <b className="block truncate">{cleanTitle(s.title)}</b>
+          <span className="text-sm muted">
+            Agen bisa menjawab {c.done} dari {c.total} pertanyaan umum
+          </span>
+        </div>
+        <span className={`pill ${paused ? "pill-warning" : "pill-success"}`}>{paused ? "Dijeda" : "Aktif"}</span>
+      </div>
+      <div className="track-bar">
+        <span style={{ width: `${(c.done / c.total) * 100}%` }} />
+      </div>
+      {c.missing.length > 0 && <p className="text-xs muted">Belum diisi: {c.missing.map((f) => FIELD_LABEL[f]).join(", ")}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Link href={`/s/${s.id}`} className="btn btn-sm">
+          Lihat
+        </Link>
+        <Link href={`/me/services/new?edit=${s.id}`} className="btn btn-sm">
+          Ubah
+        </Link>
+        <button className="btn btn-sm btn-ghost" disabled={busy} onClick={toggle}>
+          {paused ? "Aktifkan" : "Jeda"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+
+/** Profil kebutuhan dari pendaftaran. Dipakai Agen Cari (area awal, urutan, prompt) dan Beranda. Tersimpan di server. */
+function NeedsSection() {
+  const { user, area, signIn, toast } = useStore();
+  const [draft, setDraft] = useState<{ area: AreaCode; interests: CategoryCode[]; pickupPref: boolean | null } | null>(null);
+  const [saving, setSaving] = useState(false);
+  if (!user?.id) return null;
+  const cur = draft ?? { area, interests: user.interests ?? [], pickupPref: user.pickupPref ?? null };
+  const edit = (p: Partial<typeof cur>) => setDraft({ ...cur, ...p });
+  const save = async () => {
+    setSaving(true);
+    try {
+      const r = await fetch("/api/auth/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cur) });
+      const d = (await r.json()) as { user?: { area: AreaCode; interests: CategoryCode[]; pickupPref: boolean | null }; error?: string };
+      if (!r.ok || !d.user) return toast(d.error ?? "Gagal menyimpan");
+      signIn({ ...user, interests: d.user.interests, pickupPref: d.user.pickupPref }, d.user.area);
+      setDraft(null);
+      toast("Kebutuhanmu disimpan. Agen Cari memakainya mulai sekarang.");
+    } catch {
+      toast("Gagal menyimpan, cek koneksi");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <section className="section" id="kebutuhan">
+      <SectionHead title="Kebutuhanmu" sub="Dari pendaftaran. Agen Cari mulai dari areamu dan mengutamakan pilihan ini." />
+      <div className="card grid gap-4 p-4">
+        <div>
+          <span className="field-label">Area tinggal</span>
+          <div className="chips-wrap">
+            {AREAS.map((a) => (
+              <button key={a.code} type="button" className={`chip chip-sm ${cur.area === a.code ? "on" : ""}`} aria-pressed={cur.area === a.code} onClick={() => edit({ area: a.code })}>
+                {a.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <span className="field-label">Biasanya butuh (maks. 5)</span>
+          <div className="chips-wrap">
+            {CATEGORIES.map((c) => {
+              const on = cur.interests.includes(c.code);
+              return (
+                <button key={c.code} type="button" className={`chip chip-sm ${on ? "on" : ""}`} aria-pressed={on} onClick={() => edit({ interests: on ? cur.interests.filter((x) => x !== c.code) : cur.interests.length >= 5 ? cur.interests : [...cur.interests, c.code] })}>
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div>
+          <span className="field-label">Lebih suka</span>
+          <Select label="Preferensi antar-jemput" value={cur.pickupPref} options={PICKUP_OPTIONS} onChange={(v) => edit({ pickupPref: v })} />
+        </div>
+        {draft && (
+          <button className="cta" disabled={saving} onClick={save}>
+            {saving ? "Menyimpan…" : "Simpan kebutuhan"}
+          </button>
+        )}
+      </div>
+    </section>
   );
 }
