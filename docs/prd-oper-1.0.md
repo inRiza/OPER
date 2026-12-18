@@ -665,7 +665,7 @@ OPER/
 │  ├─ app.ts, index.ts    aplikasi Hono (/api) + server mandiri (npm run dev:be)    [J]
 │  ├─ routes/             auth, providers, services, ai, live                       [J]
 │  │                      + needs, conversations, quotes, jobs, orders, payments, reviews   Bangun
-│  ├─ server/             db (Postgres/PGlite), auth (sesi), catalog, seed DB, firestore   [J]
+│  ├─ server/             db (Postgres/Neon), auth (sesi), catalog, seed DB, live chat   [J]
 │  │                      + access.ts, jobs.ts (state machine), payments.ts         Bangun
 │  ├─ db/                 skema SQL                                                 [J]
 │  └─ agent/              parse, rules, finder, assistant, structured, llm, knowledge   [J]

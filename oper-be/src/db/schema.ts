@@ -1,7 +1,7 @@
 /**
  * Skema database Oper untuk akun, profil penyedia, dan katalog layanan (knowledge base agen).
  * Dijalankan idempoten saat server pertama kali terhubung (CREATE ... IF NOT EXISTS).
- * Kolom daftar memakai jsonb supaya sama di Neon/Postgres dan PGlite.
+ * Kolom daftar memakai jsonb (Neon/Postgres).
  */
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS users (
@@ -18,6 +18,11 @@ CREATE TABLE IF NOT EXISTS users (
 -- Profil kebutuhan peminta (diisi saat daftar, dipakai Agen Cari dan Beranda)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS interests jsonb NOT NULL DEFAULT '[]';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS pickup_pref boolean;
+-- Deskripsi kebutuhan dengan kata-kata sendiri (pelengkap pilihan kategori), dibaca Agen Cari sebagai preferensi.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS needs_note text;
+-- Lokasi dari peta. Peminta: titik pribadi, hanya untuk menghitung jarak. Penyedia: titik usaha, dibulatkan ±100 m.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS lat double precision;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS lng double precision;
 
 CREATE TABLE IF NOT EXISTS providers (
   id              text PRIMARY KEY,
@@ -35,6 +40,8 @@ CREATE TABLE IF NOT EXISTS providers (
   consent_at      timestamptz,
   created_at      timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS lat double precision;
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS lng double precision;
 
 CREATE TABLE IF NOT EXISTS services (
   id              text PRIMARY KEY,
@@ -85,5 +92,20 @@ CREATE TABLE IF NOT EXISTS offer_extracts (
   result     jsonb NOT NULL,
   engine     text NOT NULL CHECK (engine IN ('card','ai','rules')),
   created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Chat live peminta <-> penyedia live (dulu Firestore). updated_at = ms epoch (float8 supaya kembali sebagai angka).
+CREATE TABLE IF NOT EXISTS live_convs (
+  id           text PRIMARY KEY,
+  requester_id text NOT NULL,
+  provider_id  text NOT NULL,
+  data         jsonb NOT NULL,
+  updated_at   double precision NOT NULL
+);
+CREATE INDEX IF NOT EXISTS live_convs_updated_idx ON live_convs(updated_at);
+-- Epoch reset demo: perangkat lain membuang data lokal saat nilainya berubah.
+CREATE TABLE IF NOT EXISTS live_meta (
+  key   text PRIMARY KEY,
+  value double precision NOT NULL
 );
 `;
