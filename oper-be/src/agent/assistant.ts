@@ -1,4 +1,4 @@
-import { ai, aiEnabled } from "./llm";
+import { aiEnabled, chat } from "./llm";
 import type { ModelId } from "./models";
 import { KNOWLEDGE_RULES, serviceKnowledge } from "./knowledge";
 import { ruleAnswer, type Source } from "./rules";
@@ -27,7 +27,7 @@ export async function* answerStream(question: string, history: { role: "user" | 
     return;
   }
   const data = `<data>\n${sources.map(describe).join("\n")}\n</data>`;
-  const stream = await ai().chat.completions.create(
+  const stream = await chat(
     {
       model,
       temperature: 0.2,
