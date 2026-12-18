@@ -36,7 +36,8 @@ Jangan menebak angka yang tidak ditulis.`,
   if (!out) return { filters: base, mode: "rules" };
   const filters: Filters = {
     q: typeof out.q === "string" && out.q.trim().length > 2 ? out.q.trim() : null,
-    category: isCat(out.category) ? out.category : base.category,
+    // "lainnya" tidak dipakai sebagai filter: jasa di luar kategori dicari lewat kata kunci.
+    category: isCat(out.category) && out.category !== "lainnya" ? out.category : base.category,
     areas: Array.isArray(out.areas) ? out.areas.filter(isArea) : base.areas,
     maxPrice: inSource(intOrNull(out.max_price), text) ?? base.maxPrice,
     unit: typeof out.unit === "string" ? out.unit : base.unit,

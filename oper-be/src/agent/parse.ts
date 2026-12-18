@@ -14,6 +14,8 @@ const CAT_WORDS: Record<CategoryCode, string[]> = {
   les: ["les", "tutor", "privat", "bimbel", "belajar", "matematika", "inggris"],
   print: ["print", "printing", "fotokopi", "fotocopy", "jilid", "cetak"],
   jahit: ["jahit", "permak", "resleting", "vermak", "potong celana"],
+  // Jasa di luar 10 kategori: tidak ditebak dari kata kunci, dipilih penyedia sendiri.
+  lainnya: [],
 };
 
 const AREA_WORDS: Record<AreaCode, string[]> = {

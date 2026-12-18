@@ -76,6 +76,7 @@ export const QUESTION_BANK: Record<CategoryCode, BankQ[]> = {
   print: [{ q: "Selesai berapa lama?", field: "leadTime" }, { q: "Format file apa saja?" }, { q: "Harga warna vs hitam-putih?" }, { q: "Bisa diambil jam berapa?" }],
   tukang: [{ q: "Bisa datang ke lokasi?", field: "pickup" }, { q: "Bahannya dari siapa?" }, { q: "Survei dulu bayar?" }, { q: "Bisa hari Minggu?" }],
   jahit: [{ q: "Berapa lama selesai?", field: "leadTime" }, { q: "Bisa permak jas atau kebaya?" }, { q: "Ukur di tempat bisa?" }],
+  lainnya: [{ q: "Bisa datang ke lokasi?", field: "pickup" }, { q: "Berapa lama pengerjaan?", field: "leadTime" }, { q: "Apa saja yang sudah termasuk?" }, { q: "Perlu janjian dulu?" }],
   bersih: [{ q: "Bisa datang ke lokasi?", field: "pickup" }, { q: "Alat dan sabun dari siapa?" }, { q: "Hitungannya per jam atau per ruangan?" }],
 };
 

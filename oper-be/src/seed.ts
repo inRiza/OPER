@@ -1,4 +1,4 @@
-import { week, type AreaCode, type CategoryCode, type Slot } from "./domain";
+import { week, type AreaCode, type CategoryCode, type LatLng, type Slot } from "./domain";
 
 export type Provider = {
   id: string;
@@ -13,6 +13,8 @@ export type Provider = {
   baseArea?: AreaCode | null;
   /** true = penyedia contoh tanpa akun (dibalas simulasi). */
   isSeed?: boolean;
+  /** Titik usaha di peta (dibulatkan ±100 m). */
+  loc?: LatLng | null;
 };
 
 export type Pkg = {
@@ -57,6 +59,8 @@ export type Service = {
   status?: "active" | "paused";
   /** ms epoch; dipakai agen untuk menandai data yang mungkin sudah berubah. */
   updatedAt?: number;
+  /** Titik usaha penyedia di peta (dibulatkan ±100 m). Kosong untuk penyedia contoh: lokasi diperkirakan dari area. */
+  loc?: LatLng | null;
 };
 
 const WD = [1, 2, 3, 4, 5];
