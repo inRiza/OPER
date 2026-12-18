@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, ChevronDown, Home, LogOut, MessageCircle, Moon, Newspaper, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, RotateCcw, Search, Store, Sun, User } from "lucide-react";
+import { CalendarDays, ChevronDown, Home, LogOut, MessageCircle,  Newspaper, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, RotateCcw, Search, Store,  User } from "lucide-react";
 import { areaShort } from "@oper/be/domain";
 import { useStore } from "@/lib/store";
 import { Logo } from "./Logo";
@@ -35,23 +35,6 @@ const TITLES: [RegExp, string][] = [
 ];
 
 const active = (path: string, href: string) => (href === "/beranda" ? path === "/beranda" : path.startsWith(href) || (href === "/search" && path.startsWith("/s/")) || (href === "/me" && path.startsWith("/order")));
-
-/** Switch tema: kenop meluncur dengan pegas (motion), ikon matahari/bulan berganti di dalamnya. */
-function ThemeToggle({ dark, onToggle }: { dark: boolean; onToggle: () => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={dark} aria-label="Mode gelap" className="theme-switch top-ctl" data-on={dark || undefined} onClick={onToggle}>
-      <Sun size={14} className="theme-switch-ico" aria-hidden />
-      <Moon size={14} className="theme-switch-ico" aria-hidden />
-      <motion.span className="theme-switch-knob" layout transition={{ type: "spring", stiffness: 500, damping: 34, mass: 0.8 }}>
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.span key={dark ? "moon" : "sun"} className="grid place-items-center" initial={{ rotate: -90, scale: 0.4, opacity: 0 }} animate={{ rotate: 0, scale: 1, opacity: 1 }} exit={{ rotate: 90, scale: 0.4, opacity: 0 }} transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}>
-            {dark ? <Moon size={14} /> : <Sun size={14} />}
-          </motion.span>
-        </AnimatePresence>
-      </motion.span>
-    </button>
-  );
-}
 
 function UserMenu() {
   const { persona, role, area, signOut, set, toast, resetDemo, resetting } = useStore();
@@ -134,7 +117,7 @@ function UserMenu() {
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const { unread, toastMsg, theme, set, navCollapsed } = useStore();
+  const { unread, toastMsg, set, navCollapsed } = useStore();
   const [fab, setFab] = useState(false);
   const showFab = /^\/feed/.test(path);
   const title = TITLES.find(([r]) => r.test(path))?.[1] ?? "";
@@ -180,7 +163,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </Link>
             <h1 className="top-title">{title}</h1>
             <div className="top-actions">
-              <ThemeToggle dark={theme === "dark"} onToggle={() => set("theme", theme === "dark" ? "light" : "dark")} />
               <UserMenu />
             </div>
           </div>

@@ -7,7 +7,6 @@ import "./globals.css";
 const sans = Plus_Jakarta_Sans({ variable: "--font-app", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
 const serif = Young_Serif({ variable: "--ff-serif", subsets: ["latin"], weight: "400" });
 const hand = Kalam({ variable: "--ff-hand", subsets: ["latin"], weight: ["400", "700"] });
-const THEME_SCRIPT = `try{var p=location.pathname;var t=JSON.parse(localStorage.getItem("oper:v1")||"{}").theme;var d=(p==="/"||p.indexOf("/masuk")===0)?"light":(t||"light");document.documentElement.dataset.theme=d;var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute("content",d==="dark"?"#111714":"#F5F6F2")}catch(e){}`;
 
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
@@ -20,10 +19,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F5F6F2" },
-    { media: "(prefers-color-scheme: dark)", color: "#111714" },
-  ],
+  themeColor: "#F5F6F2",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -34,9 +30,6 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="id" suppressHydrationWarning className={`${sans.variable} ${serif.variable} ${hand.variable} ${mono.variable}`}>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-      </head>
       <body>
         <StoreProvider>{children}</StoreProvider>
       </body>
