@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { BadgeCheck, CalendarDays, ChevronRight, LayoutDashboard, Moon, RotateCcw, Store, UserRound, Wrench } from "lucide-react";
-import { AREAS, CATEGORIES, areaLabel, type AreaCode, type CategoryCode } from "@oper/be/domain";
+import { BadgeCheck, CalendarDays, ChevronRight, LayoutDashboard, RotateCcw, Store, UserRound, Wrench } from "lucide-react";
+import { MAIN_CATEGORIES, areaLabel, areaOf, type AreaCode, type CategoryCode, type LatLng } from "@oper/be/domain";
+import { LocationPicker } from "@/components/LocationPicker";
 import { provider, type Service } from "@oper/be/seed";
 import { FIELD_LABEL, completeness } from "@oper/be/kb";
 import { ModelSetting } from "@/components/ModelPicker";
@@ -14,7 +15,7 @@ import { useState } from "react";
 import { useStore, type Role } from "@/lib/store";
 
 export default function Me() {
-  const { role, set, persona, area, theme, myProviderServices, allConvs, resetDemo, resetting, toast, orders, prefs, allServices, plans } = useStore();
+  const { role, set, persona, area, myProviderServices, allConvs, resetDemo, resetting, toast, orders, prefs, allServices, plans } = useStore();
   const planCount = plans.filter((x) => !x.done).length;
   const prefServices = allServices.filter((x) => prefs.includes(x.id));
   const p = persona.providerId ? provider(persona.providerId) : null;
@@ -152,13 +153,6 @@ export default function Me() {
             </span>
             <ChevronRight size={16} className="muted" />
           </Link>
-          <div className="row-link">
-            <span className="row-ico">
-              <Moon size={16} />
-            </span>
-            <span className="flex-1 row-title">Mode gelap</span>
-            <button className="switch" role="switch" aria-checked={theme === "dark"} aria-label="Mode gelap" onClick={() => set("theme", theme === "dark" ? "light" : "dark")} />
-          </div>
           <button className="row-link w-full text-left" disabled={resetting} aria-busy={resetting} onClick={() => void resetDemo()}>
             <span className="row-ico">{resetting ? <span className="spin" aria-hidden="true" /> : <RotateCcw size={16} />}</span>
             <span className="flex-1">
@@ -249,18 +243,18 @@ function MyServiceRow({ s }: { s: Service }) {
 /** Profil kebutuhan dari pendaftaran. Dipakai Agen Cari (area awal, urutan, prompt) dan Beranda. Tersimpan di server. */
 function NeedsSection() {
   const { user, area, signIn, toast } = useStore();
-  const [draft, setDraft] = useState<{ area: AreaCode; interests: CategoryCode[]; pickupPref: boolean | null } | null>(null);
+  const [draft, setDraft] = useState<{ area: AreaCode; loc: LatLng | null; interests: CategoryCode[]; pickupPref: boolean | null; note: string } | null>(null);
   const [saving, setSaving] = useState(false);
   if (!user?.id) return null;
-  const cur = draft ?? { area, interests: user.interests ?? [], pickupPref: user.pickupPref ?? null };
+  const cur = draft ?? { area, loc: user.loc ?? null, interests: user.interests ?? [], pickupPref: user.pickupPref ?? null, note: user.note ?? "" };
   const edit = (p: Partial<typeof cur>) => setDraft({ ...cur, ...p });
   const save = async () => {
     setSaving(true);
     try {
       const r = await fetch("/api/auth/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cur) });
-      const d = (await r.json()) as { user?: { area: AreaCode; interests: CategoryCode[]; pickupPref: boolean | null }; error?: string };
+      const d = (await r.json()) as { user?: { area: AreaCode; loc: LatLng | null; interests: CategoryCode[]; pickupPref: boolean | null; note: string | null }; error?: string };
       if (!r.ok || !d.user) return toast(d.error ?? "Gagal menyimpan");
-      signIn({ ...user, interests: d.user.interests, pickupPref: d.user.pickupPref }, d.user.area);
+      signIn({ ...user, loc: d.user.loc, note: d.user.note, interests: d.user.interests, pickupPref: d.user.pickupPref }, d.user.area);
       setDraft(null);
       toast("Kebutuhanmu disimpan. Agen Cari memakainya mulai sekarang.");
     } catch {
@@ -273,20 +267,11 @@ function NeedsSection() {
     <section className="section" id="kebutuhan">
       <SectionHead title="Kebutuhanmu" sub="Dari pendaftaran. Agen Cari mulai dari areamu dan mengutamakan pilihan ini." />
       <div className="card grid gap-4 p-4">
-        <div>
-          <span className="field-label">Area tinggal</span>
-          <div className="chips-wrap">
-            {AREAS.map((a) => (
-              <button key={a.code} type="button" className={`chip chip-sm ${cur.area === a.code ? "on" : ""}`} aria-pressed={cur.area === a.code} onClick={() => edit({ area: a.code })}>
-                {a.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <LocationPicker value={cur.loc} fallbackArea={cur.area} label="Lokasi tempat tinggal" onChange={(p) => edit({ loc: p, area: areaOf(p).area })} />
         <div>
           <span className="field-label">Biasanya butuh (maks. 5)</span>
           <div className="chips-wrap">
-            {CATEGORIES.map((c) => {
+            {MAIN_CATEGORIES.map((c) => {
               const on = cur.interests.includes(c.code);
               return (
                 <button key={c.code} type="button" className={`chip chip-sm ${on ? "on" : ""}`} aria-pressed={on} onClick={() => edit({ interests: on ? cur.interests.filter((x) => x !== c.code) : cur.interests.length >= 5 ? cur.interests : [...cur.interests, c.code] })}>
@@ -296,6 +281,11 @@ function NeedsSection() {
             })}
           </div>
         </div>
+        <label className="block">
+          <span className="field-label">Ceritakan kebutuhanmu</span>
+          <textarea className="field min-h-20 resize-none py-2.5" rows={3} maxLength={200} value={cur.note} onChange={(e) => edit({ note: e.target.value })} placeholder="mis. sering butuh angkut barang kos tiap akhir semester" />
+          <span className="wiz-hint">Boleh untuk hal yang tidak ada di pilihan. Agen Cari membacanya sebagai preferensi.</span>
+        </label>
         <div>
           <span className="field-label">Lebih suka</span>
           <Select label="Preferensi antar-jemput" value={cur.pickupPref} options={PICKUP_OPTIONS} onChange={(v) => edit({ pickupPref: v })} />

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight, BadgeCheck, Check, CheckCircle2, ClipboardList, HandCoins, Map as MapIcon, Megaphone, MessageCircle, MessagesSquare, Scale, Search, SearchX, Sparkles, Store } from "lucide-react";
-import { AREAS, CATEGORIES } from "@oper/be/domain";
+import { AREAS, MAIN_CATEGORIES } from "@oper/be/domain";
 import { Logo } from "@/components/Logo";
 import { Photo } from "@/components/Photo";
 import { DemoPhone } from "@/components/landing/DemoPhone";
@@ -169,7 +169,7 @@ export default function Landing() {
               Jasa yang dicari tetangga
             </h2>
             <ul className="-mx-5 mt-5 flex snap-x gap-3 overflow-x-auto px-5 pb-2 sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-4 sm:overflow-visible sm:px-0">
-              {CATEGORIES.map((c) => (
+              {MAIN_CATEGORIES.map((c) => (
                 <li key={c.code} className="w-[112px] shrink-0 snap-start sm:w-auto">
                   <Link href={`/masuk?mode=demo&next=${encodeURIComponent(`/search?cat=${c.code}`)}`} className="group block">
                     <div className="aspect-[4/5] overflow-hidden rounded-[16px] bg-subtle sm:rounded-[20px]">

@@ -7,7 +7,7 @@ import { Shell } from "@/components/Shell";
 import { useStore, type User } from "@/lib/store";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const { ready, user, theme, signOut, signIn } = useStore();
+  const { ready, user, signOut, signIn } = useStore();
   const router = useRouter();
   const path = usePathname();
 
@@ -25,9 +25,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         if (dead) return;
         if (r.status === 401) return signOut();
         if (!r.ok) return;
-        const { user: u } = (await r.json()) as { user: Required<Pick<User, "id" | "name" | "providerId" | "interests" | "pickupPref">> };
-        const same = u.providerId === (user.providerId ?? null) && u.id === user.id && u.pickupPref === (user.pickupPref ?? null) && (u.interests ?? []).join() === (user.interests ?? []).join();
-        if (!same) signIn({ ...user, id: u.id, name: u.name, providerId: u.providerId, interests: u.interests, pickupPref: u.pickupPref });
+        const { user: u } = (await r.json()) as { user: Required<Pick<User, "id" | "name" | "providerId" | "interests" | "pickupPref" | "loc" | "note">> };
+        const same = u.providerId === (user.providerId ?? null) && u.id === user.id && u.pickupPref === (user.pickupPref ?? null) && (u.interests ?? []).join() === (user.interests ?? []).join() && JSON.stringify(u.loc ?? null) === JSON.stringify(user.loc ?? null) && (u.note ?? null) === (user.note ?? null);
+        if (!same) signIn({ ...user, id: u.id, name: u.name, providerId: u.providerId, interests: u.interests, pickupPref: u.pickupPref, loc: u.loc, note: u.note });
       })
       .catch(() => {});
     return () => {
@@ -37,12 +37,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, uid]);
 
-  useEffect(() => {
-    if (!ready) return;
-    document.documentElement.dataset.theme = theme;
-    // Warna bilah browser HP ikut tema app, bukan tema sistem.
-    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", theme === "dark" ? "#111714" : "#F5F6F2"));
-  }, [ready, theme]);
 
   if (!ready || !user)
     return (

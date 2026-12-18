@@ -10,7 +10,7 @@ import { useStore, type User } from "@/lib/store";
 import { RegisterFlow } from "./RegisterFlow";
 
 type Mode = "login" | "register" | "demo";
-type Account = Omit<User, "id" | "providerId" | "interests" | "pickupPref"> & { password: string; area: AreaCode };
+type Account = Omit<User, "id" | "providerId" | "interests" | "pickupPref" | "loc" | "note"> & { password: string; area: AreaCode };
 
 const DEMO_PASSWORD = "oper2026";
 const DEMOS: (Account & { id: string; duty: string })[] = [
@@ -47,11 +47,11 @@ export function LoginForm() {
   const auto = useRef(false);
 
   /** `firstService` = penyedia yang baru daftar: langsung isi layanan pertama dengan jenis jasa yang dipilih. */
-  const enter = (u: ApiUser, firstService?: CategoryCode | null) => {
+  const enter = (u: ApiUser, firstService?: CategoryCode | null, other?: string) => {
     setBusy("form");
-    signIn({ id: u.id, name: u.name, email: u.email, role: u.role, demo: u.demo, providerId: u.providerId, interests: u.interests ?? [], pickupPref: u.pickupPref ?? null }, u.area);
+    signIn({ id: u.id, name: u.name, email: u.email, role: u.role, demo: u.demo, providerId: u.providerId, interests: u.interests ?? [], pickupPref: u.pickupPref ?? null, loc: u.loc ?? null, note: u.note ?? null }, u.area);
     const fresh =
-      u.role === "provider" && (!u.providerId || firstService !== undefined) ? `/me/services/new${firstService ? `?cat=${firstService}` : ""}` : u.role === "provider" ? "/feed" : "/beranda";
+      u.role === "provider" && (!u.providerId || firstService !== undefined) ? `/me/services/new${firstService ? `?cat=${firstService}${other ? `&jenis=${encodeURIComponent(other)}` : ""}` : ""}` : u.role === "provider" ? "/feed" : "/beranda";
     const safe = next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/masuk") ? next : fresh;
     setTimeout(() => router.replace(safe), 300);
   };
@@ -144,7 +144,7 @@ export function LoginForm() {
           </div>
         ) : mode === "register" ? (
           <>
-            <RegisterFlow onDone={(u, cat) => enter(u, cat)} />
+            <RegisterFlow onDone={(u, cat, other) => enter(u, cat, other)} />
             <p className="mt-6 text-center text-[13.5px] text-muted">
               Sudah punya akun?{" "}
               <button className="font-medium text-brand hover:underline" onClick={() => switchMode("login")}>

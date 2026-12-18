@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Check, ListFilter, Crosshair, LoaderCircle, Map as MapIcon, MapPin, Maximize2, Megaphone, MessageSquareText, RotateCcw } from "lucide-react";
-import { AREA_CENTER, areaShort, catLabel, distanceKm, isOpenAt, kmText, nearestArea, rupiah, serviceLocation, type LatLng } from "@oper/be/domain";
+import { areaShort, catLabel, distanceKm, isOpenAt, kmText, nearestArea, rupiah, serviceLocation, type LatLng } from "@oper/be/domain";
 import { publicSummary, searchServices, type Filters } from "@oper/be/search";
 import { priceFrom, priceUnit, provider, type Service } from "@oper/be/seed";
 import { parseQuery } from "@oper/be/agent/parse";
-import { Answer, SEP } from "@/components/AssistantPanel";
+import { Answer, GuardPills, RATE_LIMITED, SEP, type StreamMeta } from "@/components/AssistantPanel";
 import { ResultsMap, type MapPhase, type Pin } from "@/components/ResultsMap";
 import { RotatingPlaceholder } from "@/components/RotatingPlaceholder";
 import { EngineChip, Meta, Unknown, cleanTitle } from "@/components/ui";
@@ -20,7 +20,7 @@ import { AgentMsg, AskProposal, AskTurn, type AskTurnData, type Hit } from "@/co
 
 type Turn =
   | { id: string; role: "user"; text: string }
-  | { id: string; role: "agent"; text: string; step: number; done: boolean; hits: Hit[]; filters: Filters | null; place: string; mode?: "ai" | "rules"; flagged?: boolean; error?: boolean }
+  | { id: string; role: "agent"; text: string; step: number; done: boolean; hits: Hit[]; filters: Filters | null; place: string; mode?: "ai" | "rules"; flagged?: boolean; error?: boolean; filtered?: string[]; blocked?: string | null }
   | { id: string; role: "note"; text: string; href?: string; cta?: string }
   | AskTurnData;
 type AgentTurn = Extract<Turn, { role: "agent" }>;
@@ -56,7 +56,7 @@ function refine(next: Filters, prev: Filters | null): Filters {
 function AgentView({ onBrowse }: { onBrowse: () => void }) {
   const params = useSearchParams();
   const router = useRouter();
-  const { area, set, allServices, listedServices, catalogReady, model, theme, agentAsk, agentChoose, persona, allConvs, placeOrder, prefs, user } = useStore();
+  const { area, set, allServices, listedServices, catalogReady, model, myLoc, agentAsk, agentChoose, persona, allConvs, placeOrder, prefs, user } = useStore();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -71,8 +71,8 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
   const end = useRef<HTMLDivElement>(null);
   const asked = useRef("");
 
-  const me: LatLng = gps ?? AREA_CENTER[area];
-  const place = gps ? `lokasimu (dekat ${areaShort(area)})` : areaShort(area);
+  const me: LatLng = gps ?? myLoc;
+  const place = gps || user?.loc ? `lokasimu (dekat ${areaShort(area)})` : areaShort(area);
   const latest = [...turns].reverse().find((t): t is AgentTurn => t.role === "agent" && t.step >= 1);
   const phase: MapPhase = !latest ? "idle" : latest.step >= 2 ? "found" : "scan";
   const hits = useMemo(() => latest?.hits ?? NO_HITS, [latest]);
@@ -104,6 +104,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
   // Profil kebutuhan dari pendaftaran: dipakai sebagai preferensi urutan (setara km), bukan penyaring.
   const interests = user?.interests;
   const pickupPref = user?.pickupPref ?? null;
+  const needsNote = user?.note ?? null;
   const prefBoost = useCallback(
     (x: Service) => (prefs.includes(x.id) ? 0.6 : prefProviders.has(x.providerId) ? 0.3 : 0) + (pickupPref === true && x.pickup === true ? 0.25 : 0) + (interests?.includes(x.category) ? 0.15 : 0),
     [prefs, prefProviders, pickupPref, interests],
@@ -154,7 +155,11 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
 
       try {
         const sources = top.map((h) => ({ ...publicSummary(h.service), n: h.n, id: h.service.id, distance_km: h.km, preferred: prefs.includes(h.service.id) }));
-        const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, history, sources, place, model, profile: { interests: interests ?? [], pickupPref } }) });
+        const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, history, sources, place, model, profile: { interests: interests ?? [], pickupPref, note: needsNote } }) });
+        if (res.status === 429) {
+          patch(aid, { text: RATE_LIMITED, error: true });
+          return;
+        }
         if (!res.ok || !res.body) throw new Error(String(res.status));
         const reader = res.body.getReader();
         const dec = new TextDecoder();
@@ -167,8 +172,8 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
         }
         const tail = acc.split(SEP)[1];
         if (tail) {
-          const fin = JSON.parse(tail) as { text: string; flagged: boolean; mode: "ai" | "rules" };
-          patch(aid, { text: fin.text, flagged: fin.flagged, mode: fin.mode });
+          const fin = JSON.parse(tail) as StreamMeta;
+          patch(aid, { text: fin.text, flagged: fin.flagged, mode: fin.mode, filtered: fin.filtered, blocked: fin.blocked });
         }
       } catch {
         patch(aid, { text: top.length ? `Ketemu ${top.length} jasa di sekitar ${place}. Agen sedang tidak tersedia, tapi hasilnya sudah ada di peta.` : `Belum ada jasa yang cocok di sekitar ${place}.`, error: true });
@@ -177,7 +182,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
         setBusy(false);
       }
     },
-    [busy, turns, place, model, listedServices, area, me, prefs, prefBoost, interests, pickupPref],
+    [busy, turns, place, model, listedServices, area, me, prefs, prefBoost, interests, pickupPref, needsNote],
   );
 
   useEffect(() => {
@@ -279,7 +284,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
     }
   };
 
-  const mapProps = { user: me, pins, phase, routes: !!latest && latest.step >= 3, active, onPick: pickPin, dark: theme === "dark" };
+  const mapProps = { user: me, pins, phase, routes: !!latest && latest.step >= 3, active, onPick: pickPin };
   const statusChip = status && (
     <span className="map-status" key={status}>
       {phase === "scan" && <span className="live-dot" />}
@@ -410,13 +415,17 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
                     <Answer text={t.text} cites={t.hits.map((h) => h.service)} onCite={pickPin} active={active} />
                   </div>
                 )}
-                {t.flagged && <span className="pill pill-warning w-fit">Sebagian angka disaring karena tidak ada di data</span>}
+                {(t.flagged || t.blocked || !!t.filtered?.length) && (
+                  <div className="flex flex-wrap gap-2">
+                    <GuardPills flagged={t.flagged} filtered={t.filtered} blocked={t.blocked} />
+                  </div>
+                )}
                 {view === "full" && t === latest && miniMap}
                 {t === latest && t.step >= 2 && list}
 
                 {t.done && (
                   <div className="flex flex-wrap gap-2">
-                    {t.hits.length === 0 && (
+                    {t.hits.length === 0 && !t.blocked && (
                       <Link href={`/need/new?text=${encodeURIComponent(needOf(turns, ti))}`} className="btn btn-sm btn-soft">
                         <Megaphone size={14} /> Posting kebutuhan
                       </Link>
@@ -424,7 +433,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
                   </div>
                 )}
 
-                {t.done && t.hits.length > 0 && !turns.some((x) => x.role === "ask" && x.from === t.id) && (
+                {t.done && t.hits.length > 0 && !t.blocked && !turns.some((x) => x.role === "ask" && x.from === t.id) && (
                   <AskProposal
                     key={`ask-${t.id}`}
                     hits={t.hits}

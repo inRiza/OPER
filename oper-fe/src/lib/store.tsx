@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { withNeighbors, type AreaCode, type CategoryCode } from "@oper/be/domain";
+import { AREA_CENTER, areaOf, withNeighbors, type AreaCode, type CategoryCode, type LatLng } from "@oper/be/domain";
 import { PROVIDERS, SERVICES, provider, registerProviders, seedNeeds, type Need, type Provider, type Service } from "@oper/be/seed";
 import type { NeedCard } from "@oper/be/agent/parse";
 import { DEFAULT_MODEL, type ModelId } from "@oper/be/agent/models";
@@ -29,7 +29,13 @@ export type User = {
   interests?: CategoryCode[];
   /** true = lebih suka penyedia yang menjemput/datang. Dipakai urutan hasil dan prompt Agen Cari. */
   pickupPref?: boolean | null;
+  /** Deskripsi kebutuhan dengan kata-kata sendiri (pendaftaran / Saya). Dibaca Agen Cari sebagai preferensi. */
+  note?: string | null;
+  /** Titik di peta (pendaftaran / Saya). Dipakai untuk jarak; area mengikuti titik ini. */
+  loc?: LatLng | null;
 };
+/** Lokasi sementara di Beranda: dari GPS atau titik yang dipilih di peta (tidak disimpan ke profil). */
+export type Here = { loc: LatLng; kind: "gps" | "map" };
 /** Rencana peminta: kebutuhan yang dijadwalkan sebelum mencari penyedia. */
 /** Foto hasil kerja yang diunggah penyedia sendiri (disimpan di perangkat untuk prototipe). */
 export type WorkShot = { id: string; providerId: string; serviceId: string | null; convId: string | null; caption: string; img: string; at: number };
@@ -44,7 +50,6 @@ type State = {
   area: AreaCode;
   role: Role;
   model: ModelId;
-  theme: "light" | "dark";
   navCollapsed: boolean;
   needs: Need[];
   convs: Conversation[];
@@ -76,7 +81,7 @@ export const todayKey = () => {
 };
 
 function initial(): State {
-  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, theme: "light", navCollapsed: false, needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [], reviews: [], plans: [], svcPatch: {}, shots: [], profiles: {}, replies: {} };
+  return { user: null, area: "sekeloa", role: "requester", model: DEFAULT_MODEL, navCollapsed: false, needs: seedNeeds(Date.now()), convs: [], prefs: [], orders: [], offeredNeeds: [], reviews: [], plans: [], svcPatch: {}, shots: [], profiles: {}, replies: {} };
 }
 
 type Ctx = ReturnType<typeof useOperState>;
@@ -84,6 +89,8 @@ const StoreCtx = createContext<Ctx | null>(null);
 
 function useOperState() {
   const [s, setS] = useState<State>(initial);
+  // Lokasi sementara (GPS / titik di peta) untuk sesi ini. Kosong = alamat domisili dari profil.
+  const [here, setHere] = useState<Here | null>(null);
   const [ready, setReady] = useState(false);
   const [toastMsg, setToastMsg] = useState<{ id: string; text: string } | null>(null);
   const viewing = useRef<string | null>(null);
@@ -682,12 +689,13 @@ function useOperState() {
   const signOut = useCallback(() => {
     timers.current.forEach(clearTimeout);
     fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-    setS((cur) => ({ ...initial(), theme: cur.theme, model: cur.model }));
+    setS((cur) => ({ ...initial(), model: cur.model }));
+    setHere(null);
   }, []);
 
   const reset = useCallback(() => {
     timers.current.forEach(clearTimeout);
-    setS((cur) => ({ ...initial(), user: cur.user, role: cur.role, area: cur.area, theme: cur.theme, model: cur.model }));
+    setS((cur) => ({ ...initial(), user: cur.user, role: cur.role, area: cur.area, model: cur.model }));
     toast("Data demo direset");
   }, [toast]);
 
@@ -859,7 +867,7 @@ function useOperState() {
       acked.current = {};
       ackedMsgs.current = {};
       cursor.current = 0;
-      setS((cur) => ({ ...initial(), user: cur.user, role: cur.role, area: cur.area, theme: cur.theme, model: cur.model, liveEpoch: epoch }));
+      setS((cur) => ({ ...initial(), user: cur.user, role: cur.role, area: cur.area, model: cur.model, liveEpoch: epoch }));
       toast("Data demo direset di semua perangkat");
     } catch {
       toast("Gagal reset: server data tidak tersambung. Coba lagi.");
@@ -877,11 +885,20 @@ function useOperState() {
 
   const visibleConvs = useMemo(() => s.convs.filter((c) => c.myRole === s.role).sort((a, b) => b.lastAt - a.lastAt), [s.convs, s.role]);
   const unread = visibleConvs.reduce((a, c) => a + c.unread, 0);
+  // Titik asal untuk jarak: lokasi sementara, lalu domisili akun, lalu pusat area bila belum ditandai.
+  const myLoc: LatLng = here?.loc ?? s.user?.loc ?? AREA_CENTER[s.area];
+  const area: AreaCode = here ? areaOf(here.loc).area : s.area;
 
   return {
     ...s, plans: s.plans ?? [], svcPatch, shots: s.shots ?? [], profiles: s.profiles ?? {}, replies: s.replies ?? {}, ready, persona, allServices, listedServices, isPaused, isFull, myProviderId, myProviderServices, convs: visibleConvs, allConvs: s.convs, orders, reviews, liveStatus, msgPending, convSync, resetDemo, resetting, unread, toastMsg,
     set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, decideOrder, agentAsk, agentChoose, askFollowup, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, report, cancelJob, withdrawQuote, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, patchService, addShot, removeShot, editProfile, replyReview, refreshCatalog, setProviderId, setView, reset, catalogReady: catalogSettled,
     providers: PROVIDERS,
+    myLoc,
+    area,
+    /** Area domisili (tanpa lokasi sementara). */
+    homeArea: s.area,
+    here,
+    setHere,
   };
 }
 

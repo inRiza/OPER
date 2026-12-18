@@ -3,10 +3,12 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { Check, FileText, MessageSquareText, Plus, Send, ShieldCheck, Trash2 } from "lucide-react";
-import { AREAS, CATEGORIES, catLabel, scheduleText, type AreaCode, type CategoryCode, type Slot } from "@oper/be/domain";
+import { AREAS, CATEGORIES, areaOf, catLabel, scheduleText, type AreaCode, type CategoryCode, type LatLng, type Slot } from "@oper/be/domain";
+import { LocationPicker } from "@/components/LocationPicker";
+import { AREA_OPTIONS, MultiSelect } from "@/components/Select";
 import { FIELD_LABEL, completeness, type KbField } from "@oper/be/kb";
 import type { Service } from "@oper/be/seed";
-import { parseDraft, parseSchedule, type ServiceDraft } from "@oper/be/agent/parse";
+import { parseDraft, parseQuery, parseSchedule, type ServiceDraft } from "@oper/be/agent/parse";
 import { CatIcon } from "@/components/icons";
 import { BackLink, EngineChip } from "@/components/ui";
 import { useStore } from "@/lib/store";
@@ -115,7 +117,7 @@ function Wizard() {
 
   const [step, setStep] = useState(1);
   const [consent, setConsent] = useState(false);
-  const [prof, setProf] = useState<{ name: string; baseArea: AreaCode | null; areas: AreaCode[]; replyMin: number | null } | null>(null);
+  const [prof, setProf] = useState<{ name: string; baseArea: AreaCode | null; loc: LatLng | null; areas: AreaCode[]; replyMin: number | null } | null>(null);
   const [hasProfile, setHasProfile] = useState(false);
   const [raw, setRaw] = useState("");
   // ?cat= dari pendaftaran: jenis jasa utama yang dipilih saat daftar
@@ -123,6 +125,20 @@ function Wizard() {
     const cat = params.get("cat");
     return { ...EMPTY, category: CATEGORIES.some((c) => c.code === cat) ? (cat as CategoryCode) : null };
   });
+  // "Jasa lainnya": jasa di luar 10 kategori, ditulis sendiri (bisa terbawa dari pendaftaran lewat ?jenis=).
+  const [other, setOther] = useState(() => (params.get("jenis") ?? "").slice(0, 60));
+  const isOther = form.category === "lainnya";
+  const otherOk = !isOther || other.trim().length >= 3;
+  const suggested = isOther && other.trim().length >= 3 ? parseQuery(other).category : null;
+  /** Jasa lainnya masuk ke judul (bila kosong) dan kata kunci, supaya ditemukan lewat pencarian. */
+  const withOther = () => {
+    const o = other.trim();
+    if (!isOther || !o) return;
+    setForm((f) => {
+      const al = f.aliases.split(",").map((x) => x.trim()).filter(Boolean);
+      return { ...f, title: f.title.trim() ? f.title : o[0].toUpperCase() + o.slice(1), aliases: al.some((x) => x.toLowerCase() === o.toLowerCase()) ? f.aliases : [o, ...al].join(", ") };
+    });
+  };
   const [fromDraft, setFromDraft] = useState<Set<string>>(new Set());
   const [questions, setQuestions] = useState<string[]>([]);
   const [contacts, setContacts] = useState(0);
@@ -140,10 +156,10 @@ function Wizard() {
     let dead = false;
     fetch("/api/providers/me")
       .then((r) => (r.ok ? r.json() : { provider: null }))
-      .then((d: { provider: { name: string; baseArea: AreaCode | null; areas: AreaCode[]; replyMin: number | null } | null }) => {
+      .then((d: { provider: { name: string; baseArea: AreaCode | null; loc: LatLng | null; areas: AreaCode[]; replyMin: number | null } | null }) => {
         if (dead) return;
         if (d.provider) {
-          setProf({ name: d.provider.name, baseArea: d.provider.baseArea, areas: d.provider.areas, replyMin: d.provider.replyMin });
+          setProf({ name: d.provider.name, baseArea: d.provider.baseArea, loc: d.provider.loc ?? null, areas: d.provider.areas, replyMin: d.provider.replyMin });
           setHasProfile(true);
           setConsent(true);
           // Profil sudah ada (mis. baru dibuat saat daftar): langsung ke Cerita, area layanan ikut profil
@@ -152,7 +168,7 @@ function Wizard() {
             setReached((r) => Math.max(r, 3));
             setForm((f) => (f.areas.length ? f : { ...f, areas: d.provider!.areas }));
           }
-        } else setProf({ name: user?.name ?? "", baseArea: null, areas: [], replyMin: null });
+        } else setProf({ name: user?.name ?? "", baseArea: null, loc: null, areas: [], replyMin: null });
         setLoaded(true);
       })
       .catch(() => !dead && setLoaded(true));
@@ -244,7 +260,7 @@ function Wizard() {
     setBusy("draft");
     setErr(null);
     try {
-      const r = await fetch("/api/services/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: raw, category: form.category, model }) });
+      const r = await fetch("/api/services/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: isOther && other.trim() ? `Jasa: ${other.trim()}. ${raw}` : raw, category: form.category, model }) });
       const d = await r.json();
       if (!r.ok) return setErr({ text: d.error });
       applyDraft(d.draft);
@@ -256,6 +272,7 @@ function Wizard() {
     } finally {
       setBusy(null);
     }
+    withOther();
     go(4);
   };
 
@@ -345,28 +362,18 @@ function Wizard() {
             <input className="field" value={prof.name} onChange={(e) => setProf({ ...prof, name: e.target.value })} placeholder="mis. Laundry Bu Yati" maxLength={60} />
             <span className="wiz-hint">Dipakai agen saat menyebut jasamu di rekomendasi.</span>
           </label>
-          <div>
-            <span className="field-label">Area dasar</span>
-            <div className="chips-wrap">
-              {AREAS.map((a) => (
-                <button key={a.code} type="button" className={`chip chip-sm ${prof.baseArea === a.code ? "on" : ""}`} aria-pressed={prof.baseArea === a.code} onClick={() => setProf({ ...prof, baseArea: a.code, areas: [...new Set([a.code, ...prof.areas])] })}>
-                  {a.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <LocationPicker
+            value={prof.loc}
+            fallbackArea={prof.baseArea ?? "ganesha"}
+            label="Lokasi usahamu"
+            onChange={(p) => {
+              const a = areaOf(p).area;
+              setProf({ ...prof, loc: p, baseArea: a, areas: [...new Set([a, ...prof.areas])] });
+            }}
+          />
           <div>
             <span className="field-label">Area yang kamu layani</span>
-            <div className="chips-wrap">
-              {AREAS.map((a) => {
-                const on = prof.areas.includes(a.code);
-                return (
-                  <button key={a.code} type="button" className={`chip chip-sm ${on ? "on" : ""}`} aria-pressed={on} onClick={() => setProf({ ...prof, areas: on ? prof.areas.filter((x) => x !== a.code) : [...prof.areas, a.code] })}>
-                    {a.label}
-                  </button>
-                );
-              })}
-            </div>
+            <MultiSelect label="Area yang kamu layani" value={prof.areas} options={AREA_OPTIONS} onChange={(areas) => setProf({ ...prof, areas })} locked={prof.baseArea ? [prof.baseArea] : []} placeholder="Pilih area yang kamu layani" />
             <span className="wiz-hint">Dipakai untuk mencocokkan pencarian peminta dan menghitung jarak.</span>
           </div>
           <div>
@@ -379,7 +386,7 @@ function Wizard() {
               ))}
             </div>
           </div>
-          <button className="cta" disabled={busy === "profile" || prof.name.trim().length < 2 || !prof.baseArea} onClick={saveProfile}>
+          <button className="cta" disabled={busy === "profile" || prof.name.trim().length < 2 || !prof.loc} onClick={saveProfile}>
             {busy === "profile" ? "Menyimpan…" : "Simpan profil & lanjut"}
           </button>
         </section>
@@ -397,6 +404,24 @@ function Wizard() {
                 </button>
               ))}
             </div>
+            {isOther && (
+              <div className="mt-3 fade-in">
+                <label className="block">
+                  <span className="field-label">Jasa apa yang kamu tawarkan?</span>
+                  <input className="field" value={other} onChange={(e) => setOther(e.target.value)} maxLength={60} placeholder="mis. foto wisuda, titip kucing, servis sepeda" />
+                </label>
+                {suggested && suggested !== "lainnya" ? (
+                  <p className="text-sm mt-2">
+                    Sepertinya ini masuk kategori <b>{catLabel(suggested)}</b>.{" "}
+                    <button type="button" className="link" onClick={() => up("category", suggested)}>
+                      Pakai kategori itu
+                    </button>
+                  </p>
+                ) : (
+                  <span className="wiz-hint">Masuk ke judul dan kata kunci layananmu, jadi peminta tetap menemukannya lewat pencarian.</span>
+                )}
+              </div>
+            )}
           </div>
           <label className="block">
             <span className="field-label">Ceritakan jasamu, atau tempel teks promosi lama</span>
@@ -404,11 +429,18 @@ function Wizard() {
             <span className="wiz-hint">Kontak yang terketik otomatis disamarkan dan tidak ikut tersimpan.</span>
           </label>
           <div className="flex flex-wrap gap-2">
-            <button className="cta cta-sm" disabled={!raw.trim() || busy === "draft"} onClick={makeDraft}>
+            <button className="cta cta-sm" disabled={!raw.trim() || !otherOk || busy === "draft"} onClick={makeDraft}>
               <FileText size={16} />
               <span>{busy === "draft" ? "Menyusun draf…" : "Buat draf"}</span>
             </button>
-            <button className="btn btn-sm" disabled={!form.category} onClick={() => go(4)}>
+            <button
+              className="btn btn-sm"
+              disabled={!form.category || !otherOk}
+              onClick={() => {
+                withOther();
+                go(4);
+              }}
+            >
               Isi manual
             </button>
           </div>
