@@ -1,6 +1,6 @@
 import { BANNED, areaShort, catLabel, isOpenAt, kmText, rupiah, scheduleText } from "../domain";
 import { KNOWLEDGE_RULES, serviceKnowledge } from "./knowledge";
-import { ai, aiEnabled, effortFor, withModels } from "./llm";
+import { aiEnabled, chat, effortFor, withModels } from "./llm";
 import type { ModelId } from "./models";
 import type { Source } from "./rules";
 export const FINDER_SYSTEM = `Kamu adalah "Agen Cari" di Oper, aplikasi untuk menemukan jasa sehari-hari di sekitar kampus dan permukiman sekitarnya (laundry, angkut/pindahan, jastip, tebengan, servis HP/laptop, tukang, les, print & jilid, jahit, bersih-bersih).
@@ -173,8 +173,8 @@ export async function* finderStream(message: string, history: { role: "user" | "
   }
   const prof = profileText(profile);
   const data = `Lokasi pengguna: ${place}.${prof ? `\n${prof}` : ""}\n<hasil>\n${sources.map(describe).join("\n")}\n</hasil>`;
-  // Mulai stream; bila model utama sibuk/timeout sebelum menjawab, coba model Gemini cadangan.
-  const stream = await withModels(model, 20_000, (m, signal) => ai().chat.completions.create(
+  // Mulai stream; bila model utama gagal/timeout sebelum menjawab, coba model berikutnya (Gemini, cadangan).
+  const stream = await withModels(model, 20_000, (m, signal) => chat(
     {
       model: m,
       temperature: 0.2,

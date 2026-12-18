@@ -1,4 +1,4 @@
-import { ai, aiEnabled, effortFor, withModels } from "./llm";
+import { aiEnabled, chat, effortFor, withModels } from "./llm";
 import type { ModelId } from "./models";
 import { KNOWLEDGE_RULES, serviceKnowledge } from "./knowledge";
 import { ruleAnswer, type Source } from "./rules";
@@ -27,8 +27,8 @@ export async function* answerStream(question: string, history: { role: "user" | 
     return;
   }
   const data = `<data>\n${sources.map(describe).join("\n")}\n</data>`;
-  // Mulai stream; bila model utama sibuk/timeout sebelum menjawab, coba model Gemini cadangan.
-  const stream = await withModels(model, 20_000, (m, signal) => ai().chat.completions.create(
+  // Mulai stream; bila model utama gagal/timeout sebelum menjawab, coba model berikutnya (Gemini, cadangan).
+  const stream = await withModels(model, 20_000, (m, signal) => chat(
     {
       model: m,
       temperature: 0.2,

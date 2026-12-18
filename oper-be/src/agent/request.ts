@@ -81,7 +81,7 @@ Balas JSON: {"missing": [{"key", "question", "options"}]}.`;
 
 export async function checkRequest(text: string, category: CategoryCode | null, model: ModelId): Promise<RequestCheck> {
   const { text: clean, removed } = stripBudget(text);
-  const out = await jsonCall<{ missing?: unknown }>(SYSTEM, `Kategori: ${category ?? "belum jelas"}\nPesan peminta: ${clean.slice(0, 500)}`, 6000, model);
+  const out = await jsonCall<{ missing?: unknown }>(SYSTEM, `Kategori: ${category ?? "belum jelas"}\nPesan peminta: ${clean.slice(0, 500)}`, 12000, model);
   if (!out || !Array.isArray(out.missing)) return { missing: ruleCheck(clean, category), clean, budgetRemoved: removed, mode: "rules" };
   const seen = new Set<MissingKey>();
   const missing: Missing[] = [];
