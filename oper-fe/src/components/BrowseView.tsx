@@ -26,7 +26,7 @@ const subscribeWide = (cb: () => void) => {
 const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false);
 
 export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
-  const { listedServices: allServices, area, reviews, theme, isFull } = useStore();
+  const { listedServices: allServices, area, reviews, isFull, myLoc } = useStore();
   const [active, setActiveN] = useState<number | null>(null);
   const wide = useWide();
   const [q, setQ] = useState("");
@@ -40,7 +40,7 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
   const results = useMemo(() => {
     const base = where === "all" ? allServices.map((service) => ({ service })) : searchServices(allServices, { ...EMPTY_FILTERS, areas: [where] }, where);
     const words = q.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
-    const me = AREA_CENTER[where === "all" ? area : where];
+    const me = where === "all" || where === area ? myLoc : AREA_CENTER[where];
     const rating = (pid: string) => {
       const rs = [...reviews.filter((r) => r.providerId === pid), ...seedReviews(pid)];
       return rs.length ? rs.reduce((a, r) => a + r.stars, 0) / rs.length : 0;
@@ -54,10 +54,10 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
       .filter((s) => !pickup || s.pickup === true)
       .map((s) => ({ s, km: distanceKm(me, serviceLocation(s)), price: priceFrom(s) ?? Infinity, rating: rating(s.providerId) }))
       .sort((a, b) => (sort === "cheap" ? a.price - b.price : sort === "rating" ? b.rating - a.rating || a.km - b.km : a.km - b.km));
-  }, [allServices, area, where, q, cat, maxPrice, openNow, pickup, sort, reviews, isFull]);
+  }, [allServices, area, myLoc, where, q, cat, maxPrice, openNow, pickup, sort, reviews, isFull]);
 
   const filtered = !!(q || cat || maxPrice || openNow || pickup);
-  const center = AREA_CENTER[where === "all" ? area : where];
+  const center = where === "all" || where === area ? myLoc : AREA_CENTER[where];
   const pins: Pin[] = useMemo(
     () =>
       results
@@ -166,7 +166,7 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
       <div className="browse-map-head">
         <MapIcon size={15} /> {pins.length} jasa dalam 4 km dari {where === "all" ? "lokasimu" : AREAS.find((a) => a.code === where)?.label ?? where}
       </div>
-      <ResultsMap user={center} pins={pins} phase="found" routes={false} active={active} onPick={pick} dark={theme === "dark"} />
+      <ResultsMap user={center} pins={pins} phase="found" routes={false} active={active} onPick={pick} />
     </aside>
     )}
     </div>

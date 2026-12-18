@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Check, CircleCheck, MessageCircle, MessageSquareText } from "lucide-react";
-import { AREA_CENTER, areaShort, distanceKm, kmText, rupiah, serviceLocation } from "@oper/be/domain";
+import { areaShort, distanceKm, kmText, rupiah, serviceLocation } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { AssistantPanel } from "@/components/AssistantPanel";
 import { ResultsMap, roadPath, type Pin, type Track } from "@/components/ResultsMap";
@@ -21,14 +21,14 @@ const hm = (t: number | null) => (t ? new Date(t).toLocaleTimeString("id-ID", { 
  */
 export default function OrderPage() {
   const { id } = useParams<{ id: string }>();
-  const { orders, allServices, area, theme, finishOrder, ready } = useStore();
+  const { orders, allServices, area, myLoc, finishOrder, ready } = useStore();
   const o = orders.find((x) => x.id === id);
   const svc = o ? allServices.find((x) => x.id === o.serviceId) : undefined;
   const [now, setNow] = useState(() => Date.now());
   const [path, setPath] = useState<[number, number][] | null>(null);
   const [help, setHelp] = useState(false);
 
-  const me = AREA_CENTER[area];
+  const me = myLoc;
   const prov = useMemo(() => (svc ? serviceLocation(svc) : null), [svc]);
   const phase = o ? orderPhase(o, now) : "waiting";
   const live = phase === "waiting" || phase === "accepted" || phase === "otw";
@@ -149,7 +149,7 @@ export default function OrderPage() {
           <div className="order-map-back">
             <BackLink />
           </div>
-          <ResultsMap user={me} pins={pins} phase="found" routes={!o.comes} active={null} onPick={() => {}} dark={theme === "dark"} track={track} />
+          <ResultsMap user={me} pins={pins} phase="found" routes={!o.comes} active={null} onPick={() => {}} track={track} />
           <span className="map-status">
             {live && <span className="live-dot" />}
             {head[0]}

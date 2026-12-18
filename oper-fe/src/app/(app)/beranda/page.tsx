@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { ArrowRight, ChevronRight, MapPin, MessageSquareText } from "lucide-react";
-import { AREAS, CATEGORIES, areaLabel, areaShort, isOpenAt, nearestArea, withNeighbors } from "@oper/be/domain";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Check, ChevronDown, ChevronRight, House, LoaderCircle, LocateFixed, MapPin, MessageSquareText, Navigation } from "lucide-react";
+import { MAIN_CATEGORIES, areaLabel, areaOf, areaShort, inBounds, isOpenAt, withNeighbors, type AreaCode, type LatLng } from "@oper/be/domain";
+import { reverseName } from "@/lib/geo";
+import { LocationPicker } from "@/components/LocationPicker";
 import { provider } from "@oper/be/seed";
 import { RotatingPlaceholder } from "@/components/RotatingPlaceholder";
 import { ServiceCard } from "@/components/ServiceCard";
@@ -13,7 +15,7 @@ import { useStore } from "@/lib/store";
 
 export default function Home() {
   const router = useRouter();
-  const { area, set, listedServices: allServices, role, needs, plans, user } = useStore();
+  const { area, listedServices: allServices, role, needs, plans, user } = useStore();
   const interests = user?.interests ?? [];
   const pickupPref = user?.pickupPref ?? null;
   const todo = plans.filter((x) => !x.done).length;
@@ -26,7 +28,7 @@ export default function Home() {
   const fresh = [...near].sort((a, b) => a.createdDaysAgo - b.createdDaysAgo).slice(0, 4);
   const popular = [...near].sort((a, b) => provider(b.providerId).completed - provider(a.providerId).completed).slice(0, 4);
   // Dari pendaftaran: kategori yang sering dibutuhkan tampil duluan, jasa yang menjemput diutamakan kalau diminta.
-  const cats = [...CATEGORIES].sort((a, b) => Number(interests.includes(b.code)) - Number(interests.includes(a.code)));
+  const cats = [...MAIN_CATEGORIES].sort((a, b) => Number(interests.includes(b.code)) - Number(interests.includes(a.code)));
   const forYou = role === "requester" && interests.length ? near.filter((s) => interests.includes(s.category)).sort((a, b) => (pickupPref ? Number(b.pickup === true) - Number(a.pickup === true) : 0)).slice(0, 4) : [];
   const openNeeds = needs.filter((n) => n.status === "open" && n.areas.some((a) => reach.includes(a)));
 
@@ -49,11 +51,7 @@ export default function Home() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons3d/sparkles.webp" alt="" className="home-hero2-spark" aria-hidden />
         <div className="relative">
-          <button className="home-hero2-area" onClick={() => setPick(true)} aria-label="Ganti area">
-            <MapPin size={14} />
-            {areaLabel(area)}
-            <ChevronRight size={14} />
-          </button>
+          <LocationBar onOpen={() => setPick(true)} />
           <h1 className="home-hero2-title">
             Butuh bantuan di sekitar <span className="whitespace-nowrap">{areaShort(area)}?</span>
           </h1>
@@ -167,41 +165,159 @@ export default function Home() {
         </section>
       
 
-      <Sheet open={pick} onClose={() => setPick(false)} label="Pilih area" title={<b className="sheet-title">Area saya</b>}>
-        <div className="sheet-body">
-          <p className="text-sm muted mb-4">Lokasi cukup di tingkat area. Koordinat tidak disimpan.</p>
+      <Sheet open={pick} onClose={() => setPick(false)} label="Pilih lokasi" title={<b className="sheet-title">Cari jasa dari mana?</b>}>
+        <AreaSheet onDone={() => setPick(false)} />
+      </Sheet>
+    </div>
+  );
+}
+
+/** Nama jalan untuk sebuah titik (Nominatim), null selama dimuat atau bila tidak ketemu. */
+function usePlaceName(p: LatLng | null | undefined) {
+  const key = p ? `${p.lat.toFixed(4)},${p.lng.toFixed(4)}` : "";
+  const [name, setName] = useState<{ key: string; name: string | null } | null>(null);
+  useEffect(() => {
+    if (!p) return;
+    let stop = false;
+    reverseName(p).then((n) => !stop && setName({ key, name: n }));
+    return () => {
+      stop = true;
+    };
+    // key mewakili isi p
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return p && name?.key === key ? name.name : null;
+}
+
+/** Baris lokasi ala aplikasi ojek: default alamat domisili, bisa diganti lokasi saat ini untuk sesi ini. */
+function LocationBar({ onOpen }: { onOpen: () => void }) {
+  const { here, user, area, myLoc } = useStore();
+  const named = usePlaceName(here || user?.loc ? myLoc : null);
+  const kind = here?.kind === "gps" ? "Lokasi saat ini" : here ? "Titik yang dipilih" : user?.loc ? "Alamat domisili" : "Area";
+  const Icon = here?.kind === "gps" ? Navigation : here ? MapPin : user?.loc ? House : MapPin;
+  return (
+    <button className="home-loc" onClick={onOpen} aria-label={`Lokasi: ${kind}. Ganti lokasi`}>
+      <span className="home-loc-ico">
+        <Icon size={15} />
+      </span>
+      <span className="min-w-0 text-left">
+        <span className="home-loc-k">{kind}</span>
+        <span className="home-loc-v">{named ?? areaLabel(area)}</span>
+      </span>
+      <ChevronDown size={16} className="shrink-0 opacity-80" />
+    </button>
+  );
+}
+
+/** Pilih asal pencarian: domisili (default), GPS, atau titik di peta. Domisili bisa diubah dari sini. */
+function AreaSheet({ onDone }: { onDone: () => void }) {
+  const { area, homeArea, user, here, setHere, signIn, toast } = useStore();
+  const homeName = usePlaceName(user?.loc);
+  const [mode, setMode] = useState<"list" | "map">("list");
+  const [loc, setLoc] = useState<LatLng | null>(here?.loc ?? user?.loc ?? null);
+  const [gps, setGps] = useState<"idle" | "busy" | "denied" | "far">("idle");
+  const [saving, setSaving] = useState(false);
+
+  const useGps = () => {
+    if (!navigator.geolocation) return setGps("denied");
+    setGps("busy");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        if (!inBounds(p)) return setGps("far");
+        setGps("idle");
+        setHere({ loc: p, kind: "gps" });
+        onDone();
+      },
+      () => setGps("denied"),
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
+  const saveHome = async () => {
+    if (!loc || !user?.id) return;
+    setSaving(true);
+    try {
+      const r = await fetch("/api/auth/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loc }) });
+      const d = (await r.json()) as { user?: { area: AreaCode; loc: LatLng | null }; error?: string };
+      if (!r.ok || !d.user) return toast(d.error ?? "Gagal menyimpan lokasi");
+      signIn({ ...user, loc: d.user.loc }, d.user.area);
+      setHere(null);
+      toast("Alamat domisili diperbarui.");
+      onDone();
+    } catch {
+      toast("Gagal menyimpan, cek koneksi");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (mode === "map")
+    return (
+      <div className="sheet-body grid gap-3">
+        <LocationPicker value={loc} onChange={setLoc} fallbackArea={area} label="Tandai titik" height={260} />
+        <div className="grid gap-2 sm:grid-cols-2">
           <button
-            className="btn btn-block mb-3"
+            className="cta"
+            disabled={!loc}
             onClick={() => {
-              if (!navigator.geolocation) return;
-              navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                  const best = nearestArea({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-                  set("area", best);
-                  setPick(false);
-                },
-                () => setPick(false),
-              );
+              if (!loc) return;
+              setHere({ loc, kind: "map" });
+              onDone();
             }}
           >
-            <MapPin size={16} /> Pakai lokasi saat ini
+            Pakai titik ini
           </button>
-          <div className="grid grid-cols-2 gap-2">
-            {AREAS.map((a) => (
-              <button
-                key={a.code}
-                className={`chip !justify-start ${a.code === area ? "on" : ""}`}
-                onClick={() => {
-                  set("area", a.code);
-                  setPick(false);
-                }}
-              >
-                {a.label}
-              </button>
-            ))}
-          </div>
+          {user?.id && (
+            <button className="btn" disabled={!loc || saving} onClick={saveHome}>
+              {saving ? "Menyimpan…" : "Jadikan alamat domisili"}
+            </button>
+          )}
         </div>
-      </Sheet>
+        <button className="link justify-self-start text-sm" onClick={() => setMode("list")}>
+          Kembali
+        </button>
+      </div>
+    );
+
+  return (
+    <div className="sheet-body grid gap-2">
+      <button
+        className={`loc-opt ${!here ? "on" : ""}`}
+        onClick={() => {
+          setHere(null);
+          onDone();
+        }}
+      >
+        <span className="loc-opt-ico">
+          <House size={17} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="loc-opt-k">{user?.loc ? "Alamat domisili" : `Area ${areaLabel(homeArea)}`}</span>
+          <span className="loc-opt-v">{user?.loc ? (homeName ?? areaLabel(areaOf(user.loc).area)) : user?.id ? "Titik domisili belum ditandai. Tandai lewat \u201cPilih titik di peta\u201d." : "Masuk dulu untuk menyimpan alamat domisili"}</span>
+        </span>
+        {!here && <Check size={17} className="shrink-0 text-brand" />}
+      </button>
+      <button className={`loc-opt ${here?.kind === "gps" ? "on" : ""}`} onClick={useGps} disabled={gps === "busy"}>
+        <span className="loc-opt-ico">{gps === "busy" ? <LoaderCircle size={17} className="animate-spin" /> : <LocateFixed size={17} />}</span>
+        <span className="min-w-0 flex-1">
+          <span className="loc-opt-k">Lokasi saat ini</span>
+          <span className="loc-opt-v">
+            {gps === "denied" ? "Izin lokasi ditolak. Aktifkan di pengaturan browser." : gps === "far" ? "Kamu sedang di luar area Oper (Bandung–Jatinangor)." : gps === "busy" ? "Mencari lokasimu…" : "Pakai GPS untuk sesi ini, domisili tidak berubah"}
+          </span>
+        </span>
+        {here?.kind === "gps" && <Check size={17} className="shrink-0 text-brand" />}
+      </button>
+      <button className={`loc-opt ${here?.kind === "map" ? "on" : ""}`} onClick={() => setMode("map")}>
+        <span className="loc-opt-ico">
+          <MapPin size={17} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="loc-opt-k">Pilih titik di peta</span>
+          <span className="loc-opt-v">{user?.id ? "Untuk sesi ini, atau jadikan alamat domisili baru" : "Untuk sesi ini"}</span>
+        </span>
+        {here?.kind === "map" ? <Check size={17} className="shrink-0 text-brand" /> : <ChevronRight size={17} className="shrink-0 text-muted" />}
+      </button>
+      <p className="mt-1 text-[12.5px] text-muted">Titik hanya dipakai untuk menghitung jarak ke penyedia dan tidak ditampilkan ke siapa pun.</p>
     </div>
   );
 }

@@ -58,7 +58,7 @@ type Props = {
   routes: boolean;
   active: number | null;
   onPick: (n: number) => void;
-  dark: boolean;
+  dark?: boolean;
   inset?: number;
   track?: Track | null;
   className?: string;
