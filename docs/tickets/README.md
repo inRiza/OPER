@@ -5,9 +5,9 @@ selesai. Tiket dianggap selesai hanya kalau **semua** kriteria selesainya tercen
 
 | File | Isi | Jumlah |
 |---|---|---|
-| [be.md](be.md) | Database, auth, API, aturan status/uang/kontak, tes backend + CI | BE-01 … BE-21 |
-| [fe.md](fe.md) | Halaman dan komponen, sinkronisasi, dasbor penyedia, aksesibilitas | FE-01 … FE-15 |
-| [agent.md](agent.md) | Ekstraksi penawaran, cek kelengkapan, validator angka, simulasi penyedia seed, eval | AG-01 … AG-07 |
+| [be.md](be.md) | Database, auth, API, aturan status/uang/kontak, profil penyedia, tes backend + CI | BE-01 … BE-22 |
+| [fe.md](fe.md) | Halaman dan komponen, sinkronisasi, dasbor penyedia, pendaftaran penyedia, aksesibilitas | FE-01 … FE-21 |
+| [agent.md](agent.md) | Ekstraksi penawaran, cek kelengkapan, validator angka, simulasi penyedia seed, knowledge base layanan, eval | AG-01 … AG-10 |
 | [data.md](data.md) | Seed demo, penyedia nyata, golden set, skenario E2E, uji pengguna, metrik | DA-01 … DA-09 |
 
 ## Konvensi

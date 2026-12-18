@@ -29,6 +29,7 @@ Prinsip yang berlaku di semua tiket FE:
 | FE-18 | Profil penyedia ala Instagram `/p/[id]` | Adhimas | 3 j | Should | Rab 16 | ◐ |
 | FE-19 | Agenda: tugas/jadwal/log penyedia, rencana peminta | Adhimas | 4 j | Should | Rab 16 | ◐ |
 | FE-20 | Landing & tema bersih: hero peta + HP demo, foto kategori | Adhimas | 4 j | Should | Rab 16 | ◐ |
+| FE-21 | Pendaftaran penyedia 6 langkah + kelengkapan | Hasri | 5 j | Must | Sen 14 | ☐ |
 
 ---
 
@@ -243,3 +244,19 @@ Dari uji internal 15 Des: penjual perlu melihat log, tugas, dan jadwalnya; pembe
 **Selesai jika**
 - [ ] Hero rapi di 375 px dan 1366 px, isi layar HP tidak terpotong.
 - [ ] Peta tetap tampil tanpa API key.
+### FE-21 · Pendaftaran penyedia 6 langkah + kelengkapan
+
+**Bergantung:** BE-22, AG-08, AG-09 (boleh mulai dengan mock)
+
+Spesifikasi: [PRD § Pendaftaran Penyedia dan Knowledge Base Agen](../prd-oper-1.0.md#pendaftaran-penyedia-dan-knowledge-base-agen).
+
+- `/me/services/new` menjadi wizard: (1) akun + persetujuan tampil publik, (2) profil penyedia, (3) cerita bebas/tempel promosi → draf, (4) lengkapi yang belum disebut sebagai kolom jawab cepat, (5) FAQ usulan, (6) uji agen + terbit.
+- Semua nilai dari AI ditandai "dari draf" sampai penyedia menyimpan langkahnya; tidak ada auto-terbit.
+- Tidak ada kolom nomor WA. Teks bantuan: "Peminta akan menghubungimu lewat chat Oper."
+- Kartu kelengkapan di layar tinjau dan di `/provider`: *"Agen bisa menjawab n dari 7 pertanyaan umum"*, dengan tombol ke field yang kosong.
+- Di uji agen, jawaban "belum disebut" punya tombol **Isi sekarang** yang membuka field terkait.
+
+**Selesai jika**
+- [ ] Penyedia baru dari HP bisa terbit dalam ≤3 menit (diukur di DA-06).
+- [ ] Setelah terbit, layanan dikutip Agen Cari di akun lain dengan isian yang baru diisi.
+- [ ] Mengosongkan biaya tambahan menghasilkan "belum disebut", memilih "tidak ada" menghasilkan "tidak ada biaya tambahan".
