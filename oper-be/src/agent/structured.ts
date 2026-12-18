@@ -30,7 +30,7 @@ pickup_delivery (true jika minta antar-jemput/datang ke lokasi, selain itu null)
 q (kata kunci sisa yang bukan kategori/area/harga, atau null), is_question (true jika berbentuk pertanyaan/minta rekomendasi/perbandingan).
 Jangan menebak angka yang tidak ditulis.`,
     text,
-    8000,
+    15000,
     model,
   );
   if (!out) return { filters: base, mode: "rules" };
@@ -61,7 +61,7 @@ needed_text (kapan dibutuhkan, mis. "Sabtu 08.00", atau null), duration_text (pe
 budget (integer rupiah atau null).
 Field yang tidak disebut WAJIB null. Jangan menebak angka. "pagi" = 08.00, "siang" = 12.00, "sore" = 16.00, "malam" = 19.00.`,
     text,
-    6000,
+    12000,
     model,
   );
   if (!out) return { card: base, mode: "rules", contacts: found };
