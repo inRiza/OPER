@@ -10,7 +10,7 @@ import { AssistantPanel } from "@/components/AssistantPanel";
 import { ResultsMap, roadPath, type Pin, type Track } from "@/components/ResultsMap";
 import { Avatar, BackLink, Meta, Sheet, cleanTitle } from "@/components/ui";
 import { etaMinutes, orderPhase, pathKm, pointAt, tripProgress, verbFor } from "@/lib/orders";
-import { isLiveProvider } from "@/lib/live";
+import { isLiveProvider } from "@oper/be/live";
 import { useStore } from "@/lib/store";
 
 const hm = (t: number | null) => (t ? new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "");

@@ -1,7 +1,7 @@
-import { AREAS, CATEGORIES, type AreaCode, type CategoryCode, type Slot } from "@oper/be/domain";
+import { AREAS, CATEGORIES, type AreaCode, type CategoryCode, type Slot } from "../domain";
 
-export type { Filters } from "@oper/be/search";
-import type { Filters } from "@oper/be/search";
+export type { Filters } from "../search";
+import type { Filters } from "../search";
 
 const CAT_WORDS: Record<CategoryCode, string[]> = {
   laundry: ["laundry", "londri", "laundri", "cuci baju", "setrika", "cucian", "bed cover", "cuci sepatu", "kiloan"],
@@ -187,7 +187,9 @@ export function parseDraft(text: string, hint?: CategoryCode | null): ServiceDra
   const pickup = /antar[ -]?jemput|bisa ke kos|datang ke|panggilan|diantar|jemput/.test(s) ? true : null;
   const terms = s.match(/(min(?:imal)?\.?\s*\d+\s*\w+|dp\s*\d+%|garansi\s*\d+\s*\w+)/)?.[1] ?? null;
   const catName = CATEGORIES.find((c) => c.code === category)?.label ?? "Jasa";
-  const title = (pk[0] ? `${catName}: ${pk.map((p) => p.name.toLowerCase()).slice(0, 2).join(" & ")}` : catName).slice(0, 60);
+  const names = pk.map((p) => p.name.toLowerCase()).slice(0, 2);
+  // "Laundry kiloan" sudah menyebut kategorinya: jangan jadi "Laundry: laundry kiloan".
+  const title = (!names.length ? catName : names[0].startsWith(catName.toLowerCase()) ? names.join(" & ") : `${catName}: ${names.join(" & ")}`).slice(0, 60);
   const questions: string[] = [];
   if (!pk.length) questions.push("Tarifnya berapa?");
   if (!areas.length) questions.push("Melayani area mana saja?");
@@ -196,7 +198,7 @@ export function parseDraft(text: string, hint?: CategoryCode | null): ServiceDra
   return {
     category,
     title: title[0].toUpperCase() + title.slice(1),
-    description: text.replace(/\[KONTAK_\d+\]/g, "").replace(/\s+/g, " ").trim().slice(0, 300),
+    description: stripContacts(text).slice(0, 300),
     packages: pk.slice(0, 5),
     areas,
     schedule,
@@ -206,6 +208,17 @@ export function parseDraft(text: string, hint?: CategoryCode | null): ServiceDra
   };
 }
 
+/** Buang token [KONTAK_n] beserta kata pengantarnya ("wa", "hubungi", "telp") dan tanda baca yang menggantung. */
+export function stripContacts(text: string): string {
+  return text
+    .replace(/(?:\b(?:wa|whatsapp|hubungi|kontak|telp|telepon|hp|dm|chat|ig|instagram|line)\b[\s:.]*)?\[KONTAK_\d+\]/gi, "")
+    .replace(/\s+([,.;])/g, "$1")
+    .replace(/([,;])(?:\s*[,;])+/g, "$1")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,;.]+|[\s,;]+$/g, "")
+    .trim();
+}
+
 export function redact(text: string): { text: string; found: number } {
   let n = 0;
   const out = text
@@ -213,4 +226,57 @@ export function redact(text: string): { text: string; found: number } {
     .replace(/\b(?:line|id line|ig|instagram)\s*[:@]?\s*@?[\w.]{3,}/gi, () => `[KONTAK_${++n}]`)
     .replace(/@[\w.]{3,}/g, () => `[KONTAK_${++n}]`);
   return { text: out, found: n };
+}
+
+/** Semua angka di teks, dengan sufiks rupiah ("7rb" → 7000) dan slang ("goceng"). Dipakai untuk memvalidasi angka dari AI. */
+export function numbersIn(text: string): number[] {
+  const out: number[] = [];
+  const t = text.toLowerCase();
+  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*(rb|ribu|k|jt|juta)?(?![a-z])/g)) {
+    const raw = m[1];
+    let n = parseFloat(raw.includes(".") && raw.split(".")[1]?.length === 3 ? raw.replace(/\./g, "") : raw.replace(",", "."));
+    if (m[2] === "rb" || m[2] === "ribu" || m[2] === "k") n *= 1000;
+    if (m[2] === "jt" || m[2] === "juta") n *= 1_000_000;
+    out.push(Math.round(n));
+  }
+  for (const [w, v] of Object.entries(SLANG)) if (t.includes(w)) out.push(v);
+  return out;
+}
+
+/**
+ * Buang batas budget dari pesan yang akan dikirim ke penyedia ("< 8rb/kg", "maks 50rb", "budget 30rb").
+ * Budget maksimal peminta tidak pernah dikirim ke penyedia (AG-02).
+ */
+export function stripBudget(text: string): { text: string; removed: boolean } {
+  const money = String.raw`(?:rp\.?\s*)?\d+(?:[.,]\d+)?\s*(?:rb|ribu|k|jt|juta)?(?:\s*\/\s*[a-z]+)?`;
+  const re = new RegExp(String.raw`(?:,\s*)?(?:(?:dengan\s+)?(?:budget|bujet|anggaran|dana)(?:\s*(?:ku|nya|saya|aku))?\s*(?:maks(?:imal)?|max|cuma|hanya|sekitar|kurang dari|di ?bawah)?\s*:?\s*|(?:maks(?:imal)?|max|kurang dari|di ?bawah|paling mahal|tidak lebih dari|ga lebih dari)\s*:?\s*|[<≤]\s*=?\s*)${money}`, "gi");
+  const out = text.replace(re, "").replace(/\s+([,.?!])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  return { text: out, removed: out !== text.trim() };
+}
+
+/** Field penawaran yang bisa ditanyakan ulang ke penyedia. */
+export type FollowupKey = "total" | "earliest" | "pickup";
+const FOLLOWUP: Record<FollowupKey, string> = {
+  total: "totalnya jadi berapa?",
+  earliest: "paling cepat bisa kapan?",
+  pickup: "kalau dijemput ada biaya tambahan?",
+};
+/** Draf pertanyaan susulan "Tanyakan yang belum disebut" dari field yang belum disebut. Tidak pernah memuat budget. */
+export function followupText(missing: FollowupKey[]): string {
+  const parts = missing.map((k) => FOLLOWUP[k]);
+  return parts.length ? `Kak, satu lagi: ${parts.join(" Lalu ")}` : "";
+}
+
+/** Info kebutuhan yang dicek AG-02 sebelum Tanya ≤3. */
+export type MissingKey = "qty" | "when" | "pickup" | "place" | "detail";
+
+/** Gabungkan jawaban peminta ke pesan, dalam kalimat biasa. */
+export function withAnswers(clean: string, answers: { key: MissingKey; answer: string }[]): string {
+  const lines = answers
+    .filter((a) => a.answer.trim())
+    .map(({ key, answer }) => {
+      const a = answer.trim().replace(/[.\s]+$/, "");
+      return key === "qty" ? `Jumlahnya ${a}.` : key === "when" ? `Butuhnya ${a.toLowerCase()}.` : key === "pickup" ? `${a}.` : key === "place" ? `Lokasinya ${a}.` : `Detailnya: ${a}.`;
+    });
+  return [clean.trim(), ...lines].join(" ").trim();
 }

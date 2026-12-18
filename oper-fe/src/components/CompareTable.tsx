@@ -4,10 +4,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { HelpCircle, Send } from "lucide-react";
 import { rupiah } from "@oper/be/domain";
+import { followupText, type FollowupKey } from "@oper/be/agent/parse";
 import { provider, type Service } from "@oper/be/seed";
+import { EngineChip } from "@/components/ui";
+import { effectiveTotal, isKnown, pickupText, type Offer } from "@/lib/offers";
 import { useStore, type Conversation, type Quote } from "@/lib/store";
 
-export type CompareRow = { n: number; name: string; svc?: Service; conv?: Conversation; quote?: Quote; km?: number };
+export type CompareRow = { n: number; name: string; svc?: Service; conv?: Conversation; quote?: Quote; km?: number; offer: Offer };
 type Preset = "cheap" | "fast" | "trusted";
 const PRESETS: [Preset, string][] = [
   ["cheap", "Termurah"],
@@ -15,30 +18,17 @@ const PRESETS: [Preset, string][] = [
   ["trusted", "Paling direkomendasikan"],
 ];
 
-/** "Hari ini 14.00" → 14, "Besok 09.00" → 33. Makin kecil makin cepat; tak terbaca = null. */
+/** "Hari ini 14.00" → 14, "Besok sore" → 40. Makin kecil makin cepat; tak terbaca = null. */
 function whenScore(when: string | null | undefined) {
   if (!when) return null;
-  const day = /^hari ini/i.test(when) ? 0 : /^besok/i.test(when) ? 24 : /^lusa/i.test(when) ? 48 : null;
+  const day = /^hari ini|^nanti|^sekarang/i.test(when) ? 0 : /^besok/i.test(when) ? 24 : /^lusa/i.test(when) ? 48 : null;
   if (day == null) return null;
   const h = when.match(/(\d{1,2})[.:](\d{2})/);
-  return day + (h ? Number(h[1]) + Number(h[2]) / 60 : 12);
+  const part = when.match(/pagi|siang|sore|malam/i)?.[0].toLowerCase();
+  return day + (h ? Number(h[1]) + Number(h[2]) / 60 : part ? { pagi: 8, siang: 12, sore: 16, malam: 19 }[part]! : 12);
 }
 
-/** Jemput dibaca dari balasan penyedia itu sendiri; kalau tidak disebut, tidak ditebak. */
-function pickupOf(r: CompareRow, since: number) {
-  const said = r.conv?.messages.filter((m) => m.from === "them" && m.kind === "text" && m.at >= since && /jemput/i.test(m.text ?? "")) ?? [];
-  const t = said.at(-1)?.text ?? "";
-  if (!t) return { text: "Belum disebut", known: false, extra: 0 };
-  if (/belum bisa|tidak bisa|nggak bisa/i.test(t)) return { text: "Tidak bisa, antar sendiri", known: true, extra: 0 };
-  const fee = t.match(/tambah\s*Rp\s?([\d.]+)/i);
-  if (fee) {
-    const inTotal = /termasuk jemput/i.test(r.quote?.note ?? "");
-    return { text: `+Rp${fee[1]}${inTotal ? ", sudah di total" : ", ditambahkan ke total"}`, known: true, extra: inTotal ? 0 : Number(fee[1].replace(/\./g, "")) };
-  }
-  return { text: "Termasuk", known: true, extra: 0 };
-}
-
-export function CompareTable({ rows, question, since, chosen, onPick }: { rows: CompareRow[]; question: string; since: number; chosen: number | null; onPick?: (n: number) => void }) {
+export function CompareTable({ rows, question, chosen }: { rows: CompareRow[]; question: string; chosen: number | null }) {
   const { askFollowup } = useStore();
   const [preset, setPreset] = useState<Preset>("cheap");
   const [asked, setAsked] = useState<string[]>([]);
@@ -46,15 +36,20 @@ export function CompareTable({ rows, question, since, chosen, onPick }: { rows: 
 
   const data = rows.map((r) => {
     const p = r.svc ? provider(r.svc.providerId) : null;
-    const pick = pickupOf(r, since);
-    const total = r.quote?.price != null ? r.quote.price + pick.extra : null;
+    const o = r.offer;
+    const total = effectiveTotal(o);
+    const pick = { text: pickupText(o) ?? "Belum disebut", known: isKnown(o.pickup) && (o.pickup.value !== "extra" || isKnown(o.pickupFee)) };
     const rec = p && p.recommendTotal ? Math.round((p.recommendYes / p.recommendTotal) * 100) : null;
-    const missing = [total == null && "total", !r.quote?.when && "waktu", wantsPickup && !pick.known && "biaya jemput"].filter(Boolean) as string[];
-    return { ...r, p, pick, total, rec, speed: whenScore(r.quote?.when), missing };
+    const when = isKnown(o.earliest) ? o.earliest.value : null;
+    const qty = isKnown(o.qty) ? o.qty.value : null;
+    const missing = [total == null && "total", !when && "earliest", wantsPickup && !pick.known && "pickup"].filter(Boolean) as FollowupKey[];
+    return { ...r, p, pick, total, rec, when, qty, speed: whenScore(when), missing };
   });
+  const LABEL: Record<FollowupKey, string> = { total: "total", earliest: "waktu", pickup: "biaya jemput" };
+  const engines = new Set(rows.map((r) => r.offer.engine));
 
   // Peringkat hanya untuk penawaran yang lengkap dan setara (jumlah/satuan sama).
-  const unitOf = (d: (typeof data)[number]) => d.quote?.unit ?? "";
+  const unitOf = (d: (typeof data)[number]) => (d.qty ?? "").toLowerCase().replace(/\s+/g, " ");
   const units = data.map(unitOf);
   const mainUnit = units.sort((a, b) => units.filter((u) => u === b).length - units.filter((u) => u === a).length)[0];
   const ranked = data.filter((d) => !d.missing.length && unitOf(d) === mainUnit);
@@ -76,13 +71,13 @@ export function CompareTable({ rows, question, since, chosen, onPick }: { rows: 
 
   const followup = (d: (typeof data)[number]) => {
     if (!d.conv) return;
-    const parts = d.missing.map((m) => (m === "biaya jemput" ? "kalau dijemput ada biaya tambahan?" : m === "total" ? "totalnya berapa?" : "bisa kapan paling cepat?"));
-    const reply = d.missing.includes("biaya jemput")
+    // Balasan simulasi hanya untuk penyedia contoh (tanpa akun); penyedia berakun membalas sendiri.
+    const reply = d.missing.includes("pickup")
       ? d.svc?.pickup === false
         ? "Untuk jemput belum bisa kak, barangnya diantar ke tempat saya ya."
         : "Jemput bisa kak, tambah Rp5.000 ya."
       : "Siap kak, saya cek dulu dan kabari secepatnya.";
-    askFollowup(d.conv.id, `Kak, satu lagi: ${parts.join(" Lalu ")}`, reply);
+    askFollowup(d.conv.id, followupText(d.missing), reply);
     setAsked((x) => [...x, d.conv!.id]);
   };
 
@@ -121,13 +116,13 @@ export function CompareTable({ rows, question, since, chosen, onPick }: { rows: 
             <tr>
               <th scope="row">Jumlah</th>
               {data.map((d) => (
-                <td key={d.n} data-best={best === d.n || undefined}>{cell(d, d.quote?.unit ?? "Belum disebut", !d.quote?.unit)}</td>
+                <td key={d.n} data-best={best === d.n || undefined}>{cell(d, d.qty ?? "Belum disebut", !d.qty)}</td>
               ))}
             </tr>
             <tr>
               <th scope="row">Paling cepat</th>
               {data.map((d) => (
-                <td key={d.n} data-best={best === d.n || undefined}>{cell(d, d.quote?.when ?? "Belum disebut", !d.quote?.when)}</td>
+                <td key={d.n} data-best={best === d.n || undefined}>{cell(d, d.when ?? "Belum disebut", !d.when)}</td>
               ))}
             </tr>
             {wantsPickup && (
@@ -164,7 +159,7 @@ export function CompareTable({ rows, question, since, chosen, onPick }: { rows: 
             {unranked.map((d) => (
               <div key={d.n}>
                 <span>
-                  <b>{d.name}</b> tidak ikut diperingkat: {d.missing.length ? `belum menyebut ${d.missing.join(" dan ")}` : `jumlahnya beda (${d.quote?.unit ?? "?"})`}.
+                  <b>{d.name}</b> tidak ikut diperingkat: {d.missing.length ? `belum menyebut ${d.missing.map((m) => LABEL[m]).join(" dan ")}` : `jumlahnya beda (${d.qty ?? "?"})`}.
                 </span>
                 {d.missing.length > 0 && d.conv && !chosen && (
                   <button className="link !text-sm ml-1" onClick={() => followup(d)} disabled={asked.includes(d.conv.id)}>
@@ -176,9 +171,10 @@ export function CompareTable({ rows, question, since, chosen, onPick }: { rows: 
           </div>
         </div>
       )}
-      {best != null && onPick && !chosen && (
-        <p className="text-xs muted">Angka di tabel diambil dari pesan penyedia; ketuk untuk membuka pesan aslinya.</p>
-      )}
+      <p className="text-xs muted flex flex-wrap items-center gap-1.5">
+        <span>Angka di tabel dibaca dari pesan penyedia; ketuk untuk membuka pesan aslinya.</span>
+        <EngineChip mode={engines.has("ai") ? "ai" : engines.has("rules") ? "rules" : null} />
+      </p>
     </div>
   );
 }

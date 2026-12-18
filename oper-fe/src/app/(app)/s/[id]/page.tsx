@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { CalendarDays, Clock, HelpCircle, MapPin, MessageSquareText, Route, Share2, ShieldCheck, Truck } from "lucide-react";
+import { CalendarDays, Clock, HelpCircle, Info, MapPin, MessageSquareText, Route, Share2, ShieldCheck, Truck, Wallet } from "lucide-react";
 import { areaLabel, areaShort, catLabel, isOpenAt, rupiah, scheduleText, timeAgo } from "@oper/be/domain";
 import { provider } from "@oper/be/seed";
 import { AssistantPanel } from "@/components/AssistantPanel";
@@ -16,9 +16,16 @@ import { useStore } from "@/lib/store";
 
 export default function ServicePage() {
   const { id } = useParams<{ id: string }>();
-  const { allServices, toast, isFull, reviews, replies } = useStore();
+  const { allServices, catalogReady, toast, isFull, reviews, replies } = useStore();
   const [ai, setAi] = useState(false);
   const s = allServices.find((x) => x.id === id);
+  // Jasa yang baru terbit hanya ada di katalog server: tunggu dulu sebelum bilang "tidak ditemukan".
+  if (!s && !catalogReady)
+    return (
+      <div className="page page-narrow">
+        <div className="skeleton h-40 mt-6" />
+      </div>
+    );
   if (!s)
     return (
       <div className="page page-narrow">
@@ -111,6 +118,9 @@ export default function ServicePage() {
               <div>
                 <b className="text-base block">{pk.name}</b>
                 {pk.note && <div className="text-sm muted">{pk.note}</div>}
+                {(pk.leadTime || (pk.includes ?? []).length > 0) && (
+                  <div className="text-sm muted">{[pk.leadTime ? `Selesai ${pk.leadTime}` : null, (pk.includes ?? []).length ? `Termasuk ${pk.includes!.join(", ")}` : null].filter(Boolean).join(". ")}</div>
+                )}
               </div>
               {pk.priceMin != null ? (
                 <span className="tabular font-semibold text-md">
@@ -139,6 +149,25 @@ export default function ServicePage() {
               <div className="muted">{s.terms ?? <Unknown />}</div>
             </div>
           </div>
+          <div className="info-row">
+            <Wallet size={16} />
+            <div>
+              <b className="block">Biaya tambahan</b>
+              <div className="muted">
+                {s.extraFees == null ? <Unknown /> : s.extraFees.length ? s.extraFees.map((x) => `${x.name}${x.amount != null ? ` +${rupiah(x.amount)}` : ""}${x.condition ? ` (${x.condition})` : ""}`).join("; ") : "Tidak ada biaya tambahan"}
+              </div>
+            </div>
+          </div>
+          {(s.minOrder || (s.paymentMethods ?? []).length > 0 || (s.notServed ?? []).length > 0) && (
+            <div className="info-row">
+              <Info size={16} />
+              <div className="grid gap-1">
+                {s.minOrder && <div><b>Minimal pesanan:</b> <span className="muted">{s.minOrder}</span></div>}
+                {(s.paymentMethods ?? []).length > 0 && <div><b>Bayar:</b> <span className="muted">{s.paymentMethods!.join(", ")}</span></div>}
+                {(s.notServed ?? []).length > 0 && <div><b>Tidak melayani:</b> <span className="muted">{s.notServed!.join(", ")}</span></div>}
+              </div>
+            </div>
+          )}
           <div className="info-row">
             <MapPin size={16} />
             <div>

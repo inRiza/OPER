@@ -1,10 +1,15 @@
 {
   "name": "oper",
   "private": true,
-  "workspaces": ["oper-fe", "oper-be", "oper-agent"],
+  "workspaces": [
+    "oper-fe",
+    "oper-be"
+  ],
   "scripts": {
     "dev": "npm run dev -w oper-fe",
+    "dev:be": "npm run dev -w oper-be",
     "build": "npm run build -w oper-fe",
-    "typecheck": "npm run typecheck -w oper-fe"
+    "start:be": "npm run start -w oper-be",
+    "typecheck": "npm run typecheck -w oper-be && npm run typecheck -w oper-fe"
   }
 }

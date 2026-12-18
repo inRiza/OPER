@@ -1,0 +1,89 @@
+/**
+ * Skema database Oper untuk akun, profil penyedia, dan katalog layanan (knowledge base agen).
+ * Dijalankan idempoten saat server pertama kali terhubung (CREATE ... IF NOT EXISTS).
+ * Kolom daftar memakai jsonb supaya sama di Neon/Postgres dan PGlite.
+ */
+export const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS users (
+  id            text PRIMARY KEY,
+  name          text NOT NULL,
+  email         text NOT NULL UNIQUE,
+  password_hash text NOT NULL,
+  role          text NOT NULL DEFAULT 'requester' CHECK (role IN ('requester','provider')),
+  area          text NOT NULL DEFAULT 'sekeloa',
+  is_demo       boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Profil kebutuhan peminta (diisi saat daftar, dipakai Agen Cari dan Beranda)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS interests jsonb NOT NULL DEFAULT '[]';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS pickup_pref boolean;
+
+CREATE TABLE IF NOT EXISTS providers (
+  id              text PRIMARY KEY,
+  user_id         text UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+  name            text NOT NULL,
+  base_area       text,
+  areas           jsonb NOT NULL DEFAULT '[]',
+  reply_min       integer,
+  is_open         boolean NOT NULL DEFAULT true,
+  verified_by_team boolean NOT NULL DEFAULT false,
+  completed       integer NOT NULL DEFAULT 0,
+  recommend_yes   integer NOT NULL DEFAULT 0,
+  recommend_total integer NOT NULL DEFAULT 0,
+  is_seed         boolean NOT NULL DEFAULT false,
+  consent_at      timestamptz,
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS services (
+  id              text PRIMARY KEY,
+  provider_id     text NOT NULL REFERENCES providers(id) ON DELETE CASCADE,
+  category        text NOT NULL,
+  title           text NOT NULL,
+  description     text NOT NULL DEFAULT '',
+  areas           jsonb NOT NULL DEFAULT '[]',
+  route_from      text,
+  route_to        text,
+  schedule        jsonb,
+  pickup          text CHECK (pickup IN ('yes','no','depends')),
+  pickup_areas    jsonb NOT NULL DEFAULT '[]',
+  terms           text,
+  min_order       text,
+  extra_fees      jsonb,
+  not_served      jsonb NOT NULL DEFAULT '[]',
+  payment_methods jsonb NOT NULL DEFAULT '[]',
+  aliases         jsonb NOT NULL DEFAULT '[]',
+  faq             jsonb NOT NULL DEFAULT '[]',
+  field_sources   jsonb NOT NULL DEFAULT '{}',
+  search_text     text NOT NULL DEFAULT '',
+  status          text NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused')),
+  daily_quota     integer,
+  is_seed         boolean NOT NULL DEFAULT false,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS services_provider_idx ON services(provider_id);
+
+CREATE TABLE IF NOT EXISTS packages (
+  id         serial PRIMARY KEY,
+  service_id text NOT NULL REFERENCES services(id) ON DELETE CASCADE,
+  pos        integer NOT NULL DEFAULT 0,
+  name       text NOT NULL,
+  price_min  integer,
+  price_max  integer,
+  unit       text,
+  note       text,
+  includes   jsonb NOT NULL DEFAULT '[]',
+  lead_time  text
+);
+CREATE INDEX IF NOT EXISTS packages_service_idx ON packages(service_id);
+
+-- AG-01: hasil ekstraksi balasan penyedia, dikunci hash (model + permintaan + kartu + pesan) supaya tidak dibaca ulang.
+CREATE TABLE IF NOT EXISTS offer_extracts (
+  key        text PRIMARY KEY,
+  result     jsonb NOT NULL,
+  engine     text NOT NULL CHECK (engine IN ('card','ai','rules')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+`;

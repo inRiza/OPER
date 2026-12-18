@@ -1,8 +1,8 @@
 // Percakapan "live": disimpan di server (Firestore) dan disinkronkan ke peminta dan penyedia.
 // Dipakai bersama oleh klien (store) dan server (API /api/live), jadi tanpa import dari React atau Firestore.
 
-import type { NeedCard } from "@oper/agent/parse";
-import type { Conversation, Job, Msg, Payment, Quote, Role } from "./store";
+import type { NeedCard } from "./agent/parse";
+import type { Conversation, Job, Msg, Payment, Quote, Role } from "./chat";
 
 /** Penyedia yang dijalankan akun demo sungguhan. Percakapan ke penyedia ini tidak disimulasikan. */
 export const LIVE_PROVIDERS = ["p-asep"];
