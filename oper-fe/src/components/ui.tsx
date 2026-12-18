@@ -198,6 +198,77 @@ export function Sheet({ open, onClose, title, children, label }: { open: boolean
   );
 }
 
+/**
+ * Dialog konfirmasi di tengah layar. Esc / klik latar = batal. Tombol konfirmasi difokuskan saat terbuka.
+ */
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  confirmLabel,
+  cancelLabel = "Batal",
+  tone = "brand",
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  title: string;
+  children?: React.ReactNode;
+  confirmLabel: string;
+  cancelLabel?: string;
+  tone?: "brand" | "danger";
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const reduce = useReducedMotion();
+  const ok = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    document.addEventListener("keydown", key);
+    const t = setTimeout(() => ok.current?.focus(), 30);
+    return () => {
+      clearTimeout(t);
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", key);
+    };
+  }, [open, onCancel]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <div className="dlg-wrap">
+          <motion.div className="sheet-backdrop" onClick={onCancel} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} />
+          <motion.div
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={title}
+            className="dlg"
+            initial={reduce ? false : { opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 4 }}
+            transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+          >
+            <h2 className="dlg-title">{title}</h2>
+            {children && <div className="dlg-body">{children}</div>}
+            <div className="dlg-actions">
+              <button type="button" className="sq-btn" onClick={onCancel}>
+                {cancelLabel}
+              </button>
+              <button type="button" ref={ok} className={`sq-btn ${tone === "danger" ? "sq-danger" : "sq-primary"}`} onClick={onConfirm}>
+                {confirmLabel}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
 export function Toast({ msg }: { msg: { id: string; text: string } | null }) {
   return (
     <>

@@ -103,6 +103,54 @@ CREATE TABLE IF NOT EXISTS live_convs (
   updated_at   double precision NOT NULL
 );
 CREATE INDEX IF NOT EXISTS live_convs_updated_idx ON live_convs(updated_at);
+-- Broadcast kebutuhan peminta. Tayang ke penyedia saat post_at lewat; mingguan menyambung lewat series_id/next_id.
+CREATE TABLE IF NOT EXISTS needs (
+  id             text PRIMARY KEY,
+  series_id      text NOT NULL,
+  next_id        text,
+  requester_id   text NOT NULL,
+  requester_live text NOT NULL,
+  requester_name text NOT NULL,
+  category       text,
+  title          text NOT NULL,
+  body           text NOT NULL,
+  area           text NOT NULL,
+  lat            double precision NOT NULL,
+  lng            double precision NOT NULL,
+  needed_text    text,
+  budget         integer,
+  weekly         boolean NOT NULL DEFAULT false,
+  post_at        timestamptz NOT NULL,
+  status         text NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed','cancelled')),
+  created_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS needs_post_idx ON needs(post_at);
+CREATE INDEX IF NOT EXISTS needs_series_idx ON needs(series_id);
+-- Keputusan penyedia atas satu broadcast (acc manual): ditawari atau dilewati.
+CREATE TABLE IF NOT EXISTS need_responses (
+  need_id     text NOT NULL,
+  provider_id text NOT NULL,
+  action      text NOT NULL CHECK (action IN ('offer','skip')),
+  price       integer,
+  conv_id     text,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (need_id, provider_id)
+);
+-- Sesi agen pencari kerja penyedia: mulai di start_at, berjalan duration_min menit (mingguan: berulang tiap 7 hari).
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id           text PRIMARY KEY,
+  provider_id  text NOT NULL,
+  title        text NOT NULL,
+  category     text NOT NULL,
+  descr        text,
+  start_at     timestamptz NOT NULL,
+  duration_min integer NOT NULL,
+  weekly       boolean NOT NULL DEFAULT false,
+  max_km       double precision NOT NULL DEFAULT 5,
+  min_budget   integer,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS agent_runs_provider_idx ON agent_runs(provider_id);
 -- Epoch reset demo: perangkat lain membuang data lokal saat nilainya berubah.
 CREATE TABLE IF NOT EXISTS live_meta (
   key   text PRIMARY KEY,

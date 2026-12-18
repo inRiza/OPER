@@ -4,27 +4,37 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, ChevronDown, Home, LogOut, MessageCircle,  Newspaper, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, RotateCcw, Search, Store,  User } from "lucide-react";
+import { Bot, CalendarDays, CalendarPlus, ChevronDown, ChevronRight, Home, Inbox, LogOut, MessageCircle, PanelLeftClose, Play, PanelLeftOpen, Plus, RotateCcw, Search, User } from "lucide-react";
 import { areaShort } from "@oper/be/domain";
 import { useStore } from "@/lib/store";
 import { Logo } from "./Logo";
-import { Avatar, Toast } from "./ui";
+import { Avatar, Sheet, Toast } from "./ui";
+import { usePendingOrders } from "./AgentInbox";
 
-const LINKS: { href: string; label: string; icon: typeof Home; sideOnly?: boolean }[] = [
+type NavLink = { href: string; label: string; icon: typeof Home };
+// Peminta mencari & memesan jasa; penyedia menerima kerja lewat inbox agen.
+const REQUESTER_LINKS: NavLink[] = [
   { href: "/beranda", label: "Beranda", icon: Home },
   { href: "/search", label: "Cari", icon: Search },
-  { href: "/feed", label: "Sekitar", icon: Newspaper },
   { href: "/chat", label: "Chat", icon: MessageCircle },
-  { href: "/agenda", label: "Agenda", icon: CalendarDays, sideOnly: true },
+  { href: "/agenda", label: "Agenda", icon: CalendarDays },
+  { href: "/me", label: "Saya", icon: User },
+];
+const PROVIDER_LINKS: NavLink[] = [
+  { href: "/beranda", label: "Beranda", icon: Home },
+  { href: "/search", label: "Cari", icon: Search },
+  { href: "/inbox", label: "Inbox", icon: Inbox },
+  { href: "/chat", label: "Chat", icon: MessageCircle },
+  { href: "/agenda", label: "Agenda", icon: CalendarDays },
   { href: "/me", label: "Saya", icon: User },
 ];
 
 const TITLES: [RegExp, string][] = [
   [/^\/beranda/, "Beranda"],
-  [/^\/search/, "Cari jasa"],
+  [/^\/search/, "Cari"],
   [/^\/s\//, "Profil jasa"],
   [/^\/order/, "Pesanan"],
-  [/^\/feed/, "Sekitar"],
+  [/^\/inbox/, "Inbox"],
   [/^\/chat/, "Chat"],
   [/^\/agenda/, "Agenda"],
   [/^\/p\//, "Profil penyedia"],
@@ -37,7 +47,7 @@ const TITLES: [RegExp, string][] = [
 const active = (path: string, href: string) => (href === "/beranda" ? path === "/beranda" : path.startsWith(href) || (href === "/search" && path.startsWith("/s/")) || (href === "/me" && path.startsWith("/order")));
 
 function UserMenu() {
-  const { persona, role, area, signOut, set, toast, resetDemo, resetting } = useStore();
+  const { persona, role, area, signOut, resetDemo, resetting } = useStore();
   const [confirmReset, setConfirmReset] = useState(false);
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -65,21 +75,8 @@ function UserMenu() {
           <motion.div role="menu" className="user-menu" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16 }}>
             <div className="px-3 pb-2 pt-2.5">
               <b className="block text-base">{persona.name}</b>
-              <span className="text-sm muted">{role === "requester" ? "Sedang sebagai peminta jasa" : "Sedang sebagai penyedia jasa"}</span>
+              <span className="text-sm muted">{role === "requester" ? "Akun peminta jasa" : "Akun penyedia jasa"}</span>
             </div>
-            <button
-              role="menuitem"
-              className="user-item"
-              onClick={() => {
-                const r = role === "requester" ? "provider" : "requester";
-                set("role", r);
-                setOpen(false);
-                toast(r === "provider" ? "Sekarang sebagai penyedia" : "Sekarang sebagai peminta");
-                router.push(r === "provider" ? "/feed" : "/beranda");
-              }}
-            >
-              <RefreshCw size={15} /> Ganti ke {role === "requester" ? "penyedia" : "peminta"}
-            </button>
             <Link role="menuitem" href="/me" className="user-item" onClick={() => setOpen(false)}>
               <User size={15} /> Akun saya
             </Link>
@@ -116,10 +113,12 @@ function UserMenu() {
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
+  const { unread, toastMsg, set, navCollapsed, role } = useStore();
+  const LINKS = role === "provider" ? PROVIDER_LINKS : REQUESTER_LINKS;
+  const [agentPick, setAgentPick] = useState(false);
+  const orders = usePendingOrders().length;
   const router = useRouter();
-  const { unread, toastMsg, set, navCollapsed } = useStore();
-  const [fab, setFab] = useState(false);
-  const showFab = /^\/feed/.test(path);
+  const goAgent = (mode: "now" | "later") => (setAgentPick(false), router.push(`/agenda?new=${mode}`));
   const title = TITLES.find(([r]) => r.test(path))?.[1] ?? "";
 
   return (
@@ -140,17 +139,22 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <I size={18} strokeWidth={active(path, l.href) ? 2 : 1.75} />
               <span className="side-label">{l.label}</span>
               {l.href === "/chat" && unread > 0 && <span className="tab-badge">{unread}</span>}
+              {l.href === "/inbox" && orders > 0 && <span className="tab-badge">{orders}</span>}
             </Link>
           );
         })}
         <div className="side-block mt-6 grid gap-2">
-          <Link href="/need/new" className="cta cta-sm !w-full" title="Posting kebutuhan" aria-label="Posting kebutuhan">
-            <Plus size={16} />
-            <span className="side-label">Posting kebutuhan</span>
-          </Link>
-          <Link href="/me/services/new" className="btn btn-block" title="Tawarkan jasa" aria-label="Tawarkan jasa">
-            <Store size={16} /> <span className="side-label">Tawarkan jasa</span>
-          </Link>
+          {role === "provider" ? (
+            <button className="cta cta-sm !w-full" title="Agen pencari kerja" aria-label="Agen pencari kerja" onClick={() => setAgentPick(true)}>
+              <Bot size={16} />
+              <span className="side-label">Agen pencari kerja</span>
+            </button>
+          ) : (
+            <Link href="/need/new" className="cta cta-sm !w-full" title="Posting kebutuhan" aria-label="Posting kebutuhan">
+              <Plus size={16} />
+              <span className="side-label">Posting kebutuhan</span>
+            </Link>
+          )}
         </div>
         <p className="side-block side-me mt-auto text-xs muted">Prototipe STACK 2026 · data penyedia simulasi</p>
       </aside>
@@ -171,45 +175,45 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav className="tabbar" aria-label="Navigasi utama">
-        {LINKS.filter((l) => !l.sideOnly).map((l) => {
+        {LINKS.map((l) => {
           const I = l.icon;
-          // Di HP, Agenda tinggal di halaman Saya.
-          const on = active(path, l.href) || (l.href === "/me" && path.startsWith("/agenda"));
+          const on = active(path, l.href);
           return (
             <Link key={l.href} href={l.href} aria-current={on ? "page" : undefined}>
               <I size={20} strokeWidth={on ? 2 : 1.75} />
               {l.label}
               {l.href === "/chat" && unread > 0 && <span className="tab-badge">{unread}</span>}
+              {l.href === "/inbox" && orders > 0 && <span className="tab-badge">{orders}</span>}
             </Link>
           );
         })}
       </nav>
 
-      {showFab && (
-        <>
-          <AnimatePresence>
-            {fab && (
-              <motion.div className="fab-menu" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.2 }}>
-                <button className="fab-item" onClick={() => (setFab(false), router.push("/need/new"))}>
-                  <span className="row-ico !w-8 !h-8">
-                    <Plus size={16} />
-                  </span>
-                  Posting kebutuhan
-                </button>
-                <button className="fab-item" onClick={() => (setFab(false), router.push("/me/services/new"))}>
-                  <span className="row-ico !w-8 !h-8">
-                    <Store size={16} />
-                  </span>
-                  Tawarkan jasa
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-          <button className="fab" aria-label="Buat" aria-expanded={fab} onClick={() => setFab((v) => !v)}>
-            <Plus size={24} strokeWidth={2} />
+      <Sheet open={agentPick} onClose={() => setAgentPick(false)} label="Agen pencari kerja" title={<b className="sheet-title">Agen pencari kerja</b>}>
+        <div className="sheet-body grid gap-3">
+          <p className="text-sm muted">Agen memeriksa kebutuhan peminta di sekitarmu. Yang cocok masuk ke Inbox untuk kamu terima atau lewati.</p>
+          <button className="row-link card text-left" onClick={() => goAgent("now")}>
+            <span className="row-ico">
+              <Play size={16} />
+            </span>
+            <span className="flex-1">
+              <span className="row-title">Cari sekarang</span>
+              <span className="row-sub">Agen langsung mencari selama durasi yang kamu pilih</span>
+            </span>
+            <ChevronRight size={16} className="muted" />
           </button>
-        </>
-      )}
+          <button className="row-link card text-left" onClick={() => goAgent("later")}>
+            <span className="row-ico">
+              <CalendarPlus size={16} />
+            </span>
+            <span className="flex-1">
+              <span className="row-title">Jadwalkan</span>
+              <span className="row-sub">Pilih tanggal dan jam agen mulai mencari, bisa berulang tiap minggu</span>
+            </span>
+            <ChevronRight size={16} className="muted" />
+          </button>
+        </div>
+      </Sheet>
       <Toast msg={toastMsg} />
     </div>
   );

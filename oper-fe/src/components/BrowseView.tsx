@@ -1,19 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { Map as MapIcon, Megaphone, Search, Sparkles, X } from "lucide-react";
+import { Fragment, useMemo, useState, useSyncExternalStore } from "react";
+import { Map as MapIcon, Megaphone, PanelRightClose, Search, Sparkles, X } from "lucide-react";
 import { AREAS, AREA_CENTER, CATEGORIES, distanceKm, isOpenAt, serviceLocation, type AreaCode, type CategoryCode } from "@oper/be/domain";
 import { EMPTY_FILTERS, searchServices } from "@oper/be/search";
 import { priceFrom, provider } from "@oper/be/seed";
 import { CatIcon } from "@/components/icons";
 import { ResultsMap, type Pin } from "@/components/ResultsMap";
 import { ServiceCard } from "@/components/ServiceCard";
+import { Select, type SelectOption } from "@/components/Select";
 import { Empty } from "@/components/ui";
 import { seedReviews } from "@/lib/portfolio";
 import { useStore } from "@/lib/store";
 
 type Sort = "near" | "cheap" | "rating";
+const NEAR_KM = 2;
 const PRICES = [10000, 25000, 50000, 100000];
 
 const WIDE = "(min-width: 1200px)";
@@ -25,12 +27,40 @@ const subscribeWide = (cb: () => void) => {
 /** Peta hanya dipasang di layar lebar; di HP elemen peta tidak dirender sama sekali. */
 const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false);
 
-export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
+const MAP_KEY = "oper:browse-map";
+
+const SORTS: SelectOption<Sort>[] = [
+  { value: "near", label: "Terdekat" },
+  { value: "cheap", label: "Termurah" },
+  { value: "rating", label: "Rating tertinggi" },
+];
+const PRICE_OPTS: SelectOption<number | null>[] = [{ value: null, label: "Harga berapa pun" }, ...PRICES.map((p) => ({ value: p, label: `Mulai ≤ Rp${p / 1000}rb` }))];
+const OPEN_OPTS: SelectOption<boolean>[] = [
+  { value: false, label: "Jam buka: kapan saja" },
+  { value: true, label: "Buka sekarang" },
+];
+const PICKUP_OPTS: SelectOption<boolean>[] = [
+  { value: false, label: "Semua cara layanan" },
+  { value: true, label: "Bisa antar-jemput" },
+];
+
+/** Halaman Cari tanpa agen: daftar + filter dropdown. `initialCat` dari kategori di Beranda (/search?cat=…). */
+export function BrowseView({ onAgent, initialCat = null }: { onAgent: (q: string) => void; initialCat?: CategoryCode | null }) {
   const { listedServices: allServices, area, reviews, isFull, myLoc } = useStore();
   const [active, setActiveN] = useState<number | null>(null);
   const wide = useWide();
   const [q, setQ] = useState("");
-  const [cat, setCat] = useState<CategoryCode | null>(null);
+  const [cat, setCat] = useState<CategoryCode | null>(initialCat);
+  // Peta di kanan bisa ditutup; pilihan diingat di perangkat ini.
+  const [mapOpen, setMapOpenState] = useState(() => typeof window === "undefined" || localStorage.getItem(MAP_KEY) !== "0");
+  const setMapOpen = (v: boolean) => {
+    setMapOpenState(v);
+    try {
+      localStorage.setItem(MAP_KEY, v ? "1" : "0");
+    } catch {}
+  };
+  const catOpts: SelectOption<CategoryCode | null>[] = [{ value: null, label: "Semua kategori" }, ...CATEGORIES.map((c) => ({ value: c.code as CategoryCode, label: c.label, icon: <CatIcon code={c.code} size={15} /> }))];
+  const areaOpts: SelectOption<AreaCode | "all">[] = [...AREAS.map((a) => ({ value: a.code as AreaCode | "all", label: `Sekitar ${a.label}` })), { value: "all", label: "Semua area" }];
   const [where, setWhere] = useState<AreaCode | "all">(area);
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [openNow, setOpenNow] = useState(false);
@@ -76,7 +106,7 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
   const clear = () => (setQ(""), setCat(null), setMaxPrice(null), setOpenNow(false), setPickup(false));
 
   return (
-    <div className="browse-layout">
+    <div className={`browse-layout${wide && !mapOpen ? " no-map" : ""}`}>
     <div className="browse-filters">
       <div className="browse-top">
       <label className="browse-search">
@@ -91,45 +121,19 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
       <button type="button" className="agent-launch" onClick={() => onAgent(q)}>
         <Sparkles size={17} aria-hidden /> Agen<span className="agent-launch-more"> Cari</span>
       </button>
+      {wide && !mapOpen && (
+        <button type="button" className="map-launch" onClick={() => setMapOpen(true)} aria-label="Tampilkan peta" title="Tampilkan peta">
+          <MapIcon size={18} />
+        </button>
+      )}
       </div>
-      <div className="browse-row" role="group" aria-label="Kategori">
-        <button className="chip chip-sm" aria-pressed={!cat} onClick={() => setCat(null)}>
-          Semua
-        </button>
-        {CATEGORIES.map((c) => (
-          <button key={c.code} className="chip chip-sm" aria-pressed={cat === c.code} onClick={() => setCat(cat === c.code ? null : c.code)}>
-            <CatIcon code={c.code} size={14} /> {c.label}
-          </button>
-        ))}
-      </div>
-      <div className="browse-row" role="group" aria-label="Filter">
-        <select className="browse-select" value={where} onChange={(e) => setWhere(e.target.value as AreaCode | "all")} aria-label="Area">
-          {AREAS.map((a) => (
-            <option key={a.code} value={a.code}>
-              Sekitar {a.label}
-            </option>
-          ))}
-          <option value="all">Semua area</option>
-        </select>
-        <select className="browse-select" value={maxPrice ?? ""} onChange={(e) => setMaxPrice(e.target.value ? Number(e.target.value) : null)} aria-label="Harga maksimal">
-          <option value="">Harga berapa pun</option>
-          {PRICES.map((p) => (
-            <option key={p} value={p}>
-              Mulai ≤ {p / 1000}rb
-            </option>
-          ))}
-        </select>
-        <button className="chip chip-sm" aria-pressed={openNow} onClick={() => setOpenNow(!openNow)}>
-          Buka sekarang
-        </button>
-        <button className="chip chip-sm" aria-pressed={pickup} onClick={() => setPickup(!pickup)}>
-          Antar-jemput
-        </button>
-        <select className="browse-select" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Urutkan">
-          <option value="near">Terdekat</option>
-          <option value="cheap">Termurah</option>
-          <option value="rating">Rating tertinggi</option>
-        </select>
+      <div className="browse-dd" role="group" aria-label="Filter">
+        <Select label="Kategori" value={cat} options={catOpts} onChange={setCat} />
+        <Select label="Area" value={where} options={areaOpts} onChange={setWhere} />
+        <Select label="Harga maksimal" value={maxPrice} options={PRICE_OPTS} onChange={setMaxPrice} />
+        <Select label="Jam buka" value={openNow} options={OPEN_OPTS} onChange={setOpenNow} />
+        <Select label="Antar-jemput" value={pickup} options={PICKUP_OPTS} onChange={setPickup} />
+        <Select label="Urutkan" value={sort} options={SORTS} onChange={setSort} />
       </div>
       <div className="flex items-center gap-2 text-sm">
         <span className="muted">{results.length} jasa</span>
@@ -152,19 +156,27 @@ export function BrowseView({ onAgent }: { onAgent: (q: string) => void }) {
         </Empty>
       ) : (
         <div className="list">
-          {results.map(({ s }, i) => (
-            <div key={s.id} id={`svc-${s.id}`} className={`browse-hit${active === i + 1 ? " on" : ""}`} onMouseEnter={() => setActiveN(i + 1)}>
-              {onMap.has(i + 1) && <span className="browse-num" aria-hidden>{i + 1}</span>}
-              <ServiceCard s={s} compact />
-            </div>
+          {results.map(({ s, km }, i) => (
+            <Fragment key={s.id}>
+              {/* Urut terdekat: bagi jadi "Sekitar kamu" dan "Lebih jauh" (pengganti papan Sekitar). */}
+              {sort === "near" && i === 0 && km <= NEAR_KM && <h2 className="section-title">Sekitar kamu · ≤ {NEAR_KM} km</h2>}
+              {sort === "near" && km > NEAR_KM && (i === 0 || results[i - 1].km <= NEAR_KM) && <h2 className="section-title mt-3">Lebih jauh</h2>}
+              <div id={`svc-${s.id}`} className={`browse-hit${active === i + 1 ? " on" : ""}`} onMouseEnter={() => setActiveN(i + 1)}>
+                {onMap.has(i + 1) && <span className="browse-num" aria-hidden>{i + 1}</span>}
+                <ServiceCard s={s} compact />
+              </div>
+            </Fragment>
           ))}
         </div>
       )}
     </div>
-    {wide && (
+    {wide && mapOpen && (
     <aside className="browse-map" aria-label="Peta hasil">
       <div className="browse-map-head">
-        <MapIcon size={15} /> {pins.length} jasa dalam 4 km dari {where === "all" ? "lokasimu" : AREAS.find((a) => a.code === where)?.label ?? where}
+        <MapIcon size={15} /> <span className="flex-1 min-w-0 truncate">{pins.length} jasa dalam 4 km dari {where === "all" ? "lokasimu" : AREAS.find((a) => a.code === where)?.label ?? where}</span>
+        <button type="button" className="map-close" onClick={() => setMapOpen(false)} aria-label="Tutup peta" title="Tutup peta">
+          <PanelRightClose size={16} /> Tutup
+        </button>
       </div>
       <ResultsMap user={center} pins={pins} phase="found" routes={false} active={active} onPick={pick} />
     </aside>

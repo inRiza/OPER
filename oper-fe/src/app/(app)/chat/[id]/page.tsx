@@ -651,6 +651,7 @@ export default function ChatRoom() {
 }
 
 function NeedSheet({ open, onClose, initial, onSend, model }: { open: boolean; onClose: () => void; initial: string; onSend: (c: NeedCard) => void; model: string }) {
+  const { toast } = useStore();
   const [raw, setRaw] = useState("");
   const [card, setCard] = useState<NeedCard | null>(null);
   const [mode, setMode] = useState<"ai" | "rules" | null>(null);
@@ -667,6 +668,11 @@ function NeedSheet({ open, onClose, initial, onSend, model }: { open: boolean; o
     try {
       const r = await fetch("/api/need-card", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: raw, model }) });
       const d = await r.json();
+      if (r.status === 503) {
+        // Gemini gagal dan fallback aturan mati: tampilkan alasannya.
+        toast(d.error ?? "Agen AI belum bisa dipakai. Coba lagi sebentar.");
+        return;
+      }
       if (d.card) {
         setCard(d.card);
         setMode(d.mode);

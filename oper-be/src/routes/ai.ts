@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { answerStream, type Source } from "../agent/assistant";
 import { finderRuleAnswer, finderStream, type FinderProfile, type FinderSource } from "../agent/finder";
-import { aiEnabled, resolveModel } from "../agent/llm";
+import { aiEnabled, aiReason, fallbackEnabled, resolveModel } from "../agent/llm";
 import { guard, ruleAnswer } from "../agent/rules";
 import { extractOffer, type OfferCard, type OfferMsg } from "../agent/offers";
 import { checkRequest } from "../agent/request";
@@ -44,6 +44,7 @@ function streamAnswer(gen: () => AsyncIterable<string>, fallback: () => string, 
     async start(ctrl) {
       let full = "";
       let used = mode;
+      let error = false;
       try {
         for await (const t of gen()) {
           full += t;
@@ -52,7 +53,13 @@ function streamAnswer(gen: () => AsyncIterable<string>, fallback: () => string, 
         }
       } catch (e) {
         console.warn(`[ai] stream gagal (${mode}):`, e instanceof Error ? e.message : e);
-        if (!full) {
+        if (!fallbackEnabled()) {
+          // Tanpa fallback: laporkan kegagalan Gemini, jangan ganti dengan jawaban aturan.
+          error = true;
+          const msg = `${full ? "\n\n" : ""}Maaf, agen AI belum bisa menjawab: ${aiReason(e)}. Coba kirim lagi sebentar.`;
+          full += msg;
+          ctrl.enqueue(enc.encode(msg));
+        } else if (!full) {
           try {
             full = fallback();
           } catch (err) {
@@ -67,7 +74,7 @@ function streamAnswer(gen: () => AsyncIterable<string>, fallback: () => string, 
       try {
         const g = guard(full, sources as Parameters<typeof guard>[1]);
         const o = guardOutput(g.text, citable);
-        meta = { text: o.text, flagged: g.flagged, filtered: o.filtered, blocked: blocked ?? null, mode: full ? used : "rules" };
+        meta = error ? { text: full, flagged: false, filtered: [], blocked: null, mode: "ai", error: true } : { text: o.text, flagged: g.flagged, filtered: o.filtered, blocked: blocked ?? null, mode: full ? used : "rules" };
       } catch (e) {
         console.error("guard gagal", e);
         meta = { text: full, flagged: false, filtered: [], blocked: blocked ?? null, mode: "rules" };
@@ -102,7 +109,7 @@ export const ai = new Hono()
     if (!q || typeof q !== "string" || q.length > 300) return c.json({ error: "Kueri tidak valid" }, 400);
     const scope = checkScope(q);
     // Di luar cakupan: tidak memanggil model; filter kosong, Agen Cari yang menjelaskan penolakannya.
-    if (!scope.ok) return c.json({ filters: { ...EMPTY_FILTERS, q }, mode: "rules", blocked: scope.kind });
+    if (!scope.ok) return c.json({ filters: { ...EMPTY_FILTERS, q }, mode: "guard", blocked: scope.kind });
     return c.json(await smartQuery(q, resolveModel(model)));
   })
   /** Agen Cari: rekomendasi dari kandidat jasa (stream). */
@@ -116,7 +123,7 @@ export const ai = new Hono()
     const scope = checkScope(message);
     if (!scope.ok) return streamAnswer(() => refuse(scope.reply), () => scope.reply, [], "rules", scope.kind);
     return streamAnswer(
-      () => finderStream(message, cleanHistory(b.history), sources, place, model, { interests: (b.profile?.interests ?? []).slice(0, 5).map(String), pickupPref: b.profile?.pickupPref ?? null, note: profileNote(b.profile?.note) }),
+      () => finderStream(message, cleanHistory(b.history), sources, place, model, { interests: (Array.isArray(b.profile?.interests) ? b.profile.interests : []).slice(0, 5).map(String), pickupPref: b.profile?.pickupPref ?? null, note: profileNote(b.profile?.note) }),
       () => finderRuleAnswer(message, sources, place),
       sources,
       aiEnabled(model) ? "ai" : "rules",

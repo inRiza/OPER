@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BadgeCheck, CalendarDays, ChevronRight, LayoutDashboard, RotateCcw, Store, UserRound, Wrench } from "lucide-react";
+import { BadgeCheck, CalendarDays, ChevronRight, LayoutDashboard, RotateCcw, Store } from "lucide-react";
 import { MAIN_CATEGORIES, areaLabel, areaOf, type AreaCode, type CategoryCode, type LatLng } from "@oper/be/domain";
 import { LocationPicker } from "@/components/LocationPicker";
 import { provider, type Service } from "@oper/be/seed";
@@ -12,19 +12,15 @@ import { ServiceCard } from "@/components/ServiceCard";
 import { Avatar, Meta, SectionHead, Ticker, cleanTitle } from "@/components/ui";
 import { orderPhase, type Order } from "@/lib/orders";
 import { useState } from "react";
-import { useStore, type Role } from "@/lib/store";
+import { planStatus, useStore } from "@/lib/store";
 
 export default function Me() {
-  const { role, set, persona, area, myProviderServices, allConvs, resetDemo, resetting, toast, orders, prefs, allServices, plans } = useStore();
-  const planCount = plans.filter((x) => !x.done).length;
+  const { role, persona, area, myProviderServices, allConvs, resetDemo, resetting, orders, prefs, allServices, plans } = useStore();
+  const planCount = plans.filter((x) => planStatus(x) === "scheduled").length;
   const prefServices = allServices.filter((x) => prefs.includes(x.id));
   const p = persona.providerId ? provider(persona.providerId) : null;
   const jobs = allConvs.filter((c) => c.myRole === role && c.job);
   const done = jobs.filter((c) => c.job?.status === "done").length;
-  const pick = (r: Role) => {
-    set("role", r);
-    toast(r === "requester" ? "Sekarang sebagai Sari (peminta)" : "Sekarang sebagai Pak Asep (penyedia)");
-  };
 
   return (
     <div className="page page-narrow page-head">
@@ -42,18 +38,6 @@ export default function Me() {
           )}
         </div>
       </div>
-
-      <section className="section">
-        <SectionHead title="Peran demo" sub="Satu akun bisa memakai jasa hari ini dan menawarkan jasa besok. Untuk demo, peran dipisah." />
-        <div className="segmented" role="tablist">
-          <button role="tab" aria-selected={role === "requester"} onClick={() => pick("requester")}>
-            <UserRound size={15} /> Peminta: Sari
-          </button>
-          <button role="tab" aria-selected={role === "provider"} onClick={() => pick("provider")}>
-            <Wrench size={15} /> Penyedia: Pak Asep
-          </button>
-        </div>
-      </section>
 
       <section className="section grid grid-cols-3 gap-2">
         <div className="stat">
@@ -143,16 +127,18 @@ export default function Me() {
             </span>
             <ChevronRight size={16} className="muted" />
           </Link>
-          <Link href="/me/services/new" className="row-link">
-            <span className="row-ico">
-              <Store size={16} />
-            </span>
-            <span className="flex-1">
-              <b className="row-title">Tawarkan jasa</b>
-              <span className="row-sub">Ceritakan jasamu, AI menyiapkan profilnya</span>
-            </span>
-            <ChevronRight size={16} className="muted" />
-          </Link>
+          {role === "provider" && (
+            <Link href="/me/services/new" className="row-link">
+              <span className="row-ico">
+                <Store size={16} />
+              </span>
+              <span className="flex-1">
+                <b className="row-title">Tambah layanan</b>
+                <span className="row-sub">Ceritakan jasamu, AI menyiapkan profilnya</span>
+              </span>
+              <ChevronRight size={16} className="muted" />
+            </Link>
+          )}
           <button className="row-link w-full text-left" disabled={resetting} aria-busy={resetting} onClick={() => void resetDemo()}>
             <span className="row-ico">{resetting ? <span className="spin" aria-hidden="true" /> : <RotateCcw size={16} />}</span>
             <span className="flex-1">

@@ -3,10 +3,15 @@
 
 import type { NeedCard } from "./agent/parse";
 import type { Conversation, Job, Msg, Payment, Quote, Role } from "./chat";
+import { PROVIDERS } from "./seed";
 
-/** Penyedia yang dijalankan akun demo sungguhan. Percakapan ke penyedia ini tidak disimulasikan. */
+/**
+ * Penyedia yang dijalankan orang sungguhan: akun demo Pak Asep + semua penyedia yang mendaftar sendiri.
+ * Percakapan ke penyedia ini disinkronkan lewat server, tidak disimulasikan. Penyedia seed lain tetap disimulasikan.
+ */
 export const LIVE_PROVIDERS = ["p-asep"];
-export const isLiveProvider = (id: string | null | undefined) => !!id && LIVE_PROVIDERS.includes(id);
+const SEED_IDS = new Set(PROVIDERS.map((p) => p.id));
+export const isLiveProvider = (id: string | null | undefined) => !!id && id !== "me" && (LIVE_PROVIDERS.includes(id) || !SEED_IDS.has(id));
 
 type By = Role | "system";
 export type LMsg = { id: string; by: By; kind: Msg["kind"]; text?: string; card?: NeedCard; quoteId?: string; at: number };

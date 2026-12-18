@@ -7,6 +7,7 @@ import { AREAS, areaShort, catLabel, rupiah, timeAgo, type AreaCode } from "@ope
 import { priceFrom, provider, type Pkg, type Service } from "@oper/be/seed";
 import { CatIcon } from "@/components/icons";
 import { Photo } from "@/components/Photo";
+import { Select } from "@/components/Select";
 import { Avatar, BackLink, Empty, Field, Sheet, cleanTitle } from "@/components/ui";
 import { seedReviews } from "@/lib/portfolio";
 import { todayKey, useStore } from "@/lib/store";
@@ -393,13 +394,7 @@ function WorkTab() {
             </Field>
             {myProviderServices.length > 1 && (
               <Field label="Untuk jasa">
-                <select className="field" value={draft.serviceId ?? ""} onChange={(e) => setDraft({ ...draft, serviceId: e.target.value || null })}>
-                  {myProviderServices.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {cleanTitle(s.title)}
-                    </option>
-                  ))}
-                </select>
+                <Select<string | null> label="Untuk jasa" value={draft.serviceId ?? null} onChange={(v) => setDraft({ ...draft, serviceId: v })} options={myProviderServices.map((s) => ({ value: s.id as string | null, label: cleanTitle(s.title), icon: <CatIcon code={s.category} size={15} /> }))} />
               </Field>
             )}
             {draft.convId && <p className="text-xs text-[var(--success)]">Terhubung ke pekerjaan selesai di Oper.</p>}
@@ -443,14 +438,7 @@ function ProfileTab() {
       </Field>
       <p className="text-xs muted -mt-2">{bio.length}/280 · tampil di bawah namamu di profil penyedia</p>
       <Field label="Biasanya membalas chat dalam">
-        <select className="field" value={reply ?? ""} onChange={(e) => setReply(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">Tidak ditampilkan</option>
-          {[5, 15, 30, 60, 180].map((m) => (
-            <option key={m} value={m}>
-              ±{m < 60 ? `${m} menit` : `${m / 60} jam`}
-            </option>
-          ))}
-        </select>
+        <Select<number | null> label="Biasanya membalas chat dalam" value={reply ?? null} onChange={setReply} options={[{ value: null, label: "Tidak ditampilkan" }, ...[5, 15, 30, 60, 180].map((m) => ({ value: m as number | null, label: `±${m < 60 ? `${m} menit` : `${m / 60} jam`}` }))]} />
       </Field>
       <button className="cta">Simpan profil</button>
     </form>

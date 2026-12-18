@@ -81,8 +81,8 @@ export default function OrderPage() {
     waiting: o.declined
       ? [`${p.name} menolak pesanan ini`, "Coba cari jadwal lain lewat chat, atau pesan jasa lain."]
       : isLiveProvider(svc.providerId)
-        ? [`Menunggu konfirmasi ${p.name}…`, `Pesananmu sudah masuk ke akun ${p.name}. Halaman ini berubah begitu dia menerima.`]
-        : [`Menunggu konfirmasi ${p.name}…`, "Pesananmu sudah terkirim. Penjual biasanya membalas dalam beberapa detik."],
+        ? [`Menunggu konfirmasi ${p.name}…`, `Pesananmu sudah masuk ke inbox ${p.name}. Halaman ini berubah begitu dia menerima.`]
+        : [`Menunggu konfirmasi ${p.name}…`, `Pesananmu sudah terkirim ke ${p.name}. Halaman ini berubah begitu dia menerima dari akunnya.`],
     accepted: [`${p.name} menerima pesananmu`, `Bersiap berangkat untuk ${verbFor(svc)}.`],
     otw: [`${p.name} dalam perjalanan`, null],
     arrived: [`${p.name} sudah sampai`, "Temui penjual di lokasimu."],

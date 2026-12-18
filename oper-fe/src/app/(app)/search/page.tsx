@@ -4,10 +4,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Check, ListFilter, Crosshair, LoaderCircle, Map as MapIcon, MapPin, Maximize2, Megaphone, MessageSquareText, RotateCcw } from "lucide-react";
-import { areaShort, catLabel, distanceKm, isOpenAt, kmText, nearestArea, rupiah, serviceLocation, type LatLng } from "@oper/be/domain";
+import { CATEGORIES, areaShort, catLabel, distanceKm, isOpenAt, kmText, nearestArea, rupiah, serviceLocation, type CategoryCode, type LatLng } from "@oper/be/domain";
 import { publicSummary, searchServices, type Filters } from "@oper/be/search";
 import { priceFrom, priceUnit, provider, type Service } from "@oper/be/seed";
-import { parseQuery } from "@oper/be/agent/parse";
 import { Answer, GuardPills, RATE_LIMITED, SEP, type StreamMeta } from "@/components/AssistantPanel";
 import { ResultsMap, type MapPhase, type Pin } from "@/components/ResultsMap";
 import { RotatingPlaceholder } from "@/components/RotatingPlaceholder";
@@ -16,11 +15,12 @@ import { useStore } from "@/lib/store";
 import { suggestQuestion } from "@/lib/sim";
 import { ServiceActions } from "@/components/ServiceActions";
 import { BrowseView } from "@/components/BrowseView";
+import { NeedSearch } from "@/components/NeedSearch";
 import { AgentMsg, AskProposal, AskTurn, type AskTurnData, type Hit } from "@/components/AskFlow";
 
 type Turn =
   | { id: string; role: "user"; text: string }
-  | { id: string; role: "agent"; text: string; step: number; done: boolean; hits: Hit[]; filters: Filters | null; place: string; mode?: "ai" | "rules"; flagged?: boolean; error?: boolean; filtered?: string[]; blocked?: string | null }
+  | { id: string; role: "agent"; text: string; step: number; done: boolean; hits: Hit[]; filters: Filters | null; place: string; mode?: "ai" | "rules"; parseMode?: "ai" | "rules" | "guard"; flagged?: boolean; error?: boolean; filtered?: string[]; blocked?: string | null }
   | { id: string; role: "note"; text: string; href?: string; cta?: string }
   | AskTurnData;
 type AgentTurn = Extract<Turn, { role: "agent" }>;
@@ -125,15 +125,28 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
       setSheet(SNAPS[0]);
 
       const t0 = Date.now();
-      let filters = parseQuery(text);
+      // Filter hanya dari server (Gemini; mesin aturan hanya bila AGENT_FALLBACK=true di server). Tanpa tebakan aturan di klien.
+      let filters: Filters | null = null;
+      let parseMode: "ai" | "rules" | "guard" = "ai";
+      let aiErr: string | null = null;
       try {
         const r = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: text, model }) });
-        const d = (await r.json()) as { filters?: Filters };
-        if (d.filters) filters = d.filters;
-      } catch {}
+        const d = (await r.json()) as { filters?: Filters; mode?: "ai" | "rules" | "guard"; error?: string };
+        if (r.ok && d.filters) {
+          filters = d.filters;
+          parseMode = d.mode ?? "ai";
+        } else aiErr = r.status === 429 ? RATE_LIMITED : (d.error ?? "Agen AI belum bisa dipakai. Coba lagi sebentar.");
+      } catch {
+        aiErr = "Tidak tersambung ke server agen. Periksa koneksi lalu coba lagi.";
+      }
+      if (aiErr || !filters) {
+        patch(aid, { text: aiErr ?? "Agen AI belum bisa dipakai.", error: true, step: STEP_DONE, done: true });
+        setBusy(false);
+        return;
+      }
       filters = refine(filters, prev?.filters ?? null);
       await sleep(Math.max(0, T.think - (Date.now() - t0)));
-      patch(aid, { step: 1, filters });
+      patch(aid, { step: 1, filters, parseMode });
 
       const top: Hit[] = searchServices(listedServices, filters, area)
         .map((r) => {
@@ -173,7 +186,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
         const tail = acc.split(SEP)[1];
         if (tail) {
           const fin = JSON.parse(tail) as StreamMeta;
-          patch(aid, { text: fin.text, flagged: fin.flagged, mode: fin.mode, filtered: fin.filtered, blocked: fin.blocked });
+          patch(aid, { text: fin.text, flagged: fin.flagged, mode: fin.mode, filtered: fin.filtered, blocked: fin.blocked, error: fin.error });
         }
       } catch {
         patch(aid, { text: top.length ? `Ketemu ${top.length} jasa di sekitar ${place}. Agen sedang tidak tersedia, tapi hasilnya sudah ada di peta.` : `Belum ada jasa yang cocok di sekitar ${place}.`, error: true });
@@ -187,9 +200,8 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
 
   useEffect(() => {
     const q = params.get("q");
-    const cat = params.get("cat");
     const open = params.get("open");
-    const first = q ?? (cat ? `Cari ${catLabel(cat).toLowerCase()} terdekat` : open ? "Jasa terdekat yang buka sekarang" : null);
+    const first = q ?? (open ? "Jasa terdekat yang buka sekarang" : null);
     const key = params.toString();
     // Tunggu katalog dari server supaya jasa yang baru terbit ikut dicari.
     if (first && catalogReady && asked.current !== key) {
@@ -407,7 +419,7 @@ function AgentView({ onBrowse }: { onBrowse: () => void }) {
                   </ol>
                 ) : (
                   <p className="text-xs muted">
-                    <Meta items={[`${t.hits.length} hasil di sekitar ${t.place}`, t.filters?.category ? catLabel(t.filters.category) : null, t.filters?.maxPrice ? `≤ ${rupiah(t.filters.maxPrice)}` : null, t.filters?.pickup ? "antar-jemput" : null]} />
+                    <Meta items={[t.parseMode === "guard" ? null : t.parseMode === "rules" ? "filter: mesin aturan" : "filter: Gemini", `${t.hits.length} hasil di sekitar ${t.place}`, t.filters?.category ? catLabel(t.filters.category) : null, t.filters?.maxPrice ? `≤ ${rupiah(t.filters.maxPrice)}` : null, t.filters?.pickup ? "antar-jemput" : null]} />
                   </p>
                 )}
                 {t.text && (
@@ -526,7 +538,10 @@ function HitRow({ h, on, onHover }: { h: Hit; on: boolean; onHover: (n: number |
 function SearchModes() {
   const params = useSearchParams();
   const router = useRouter();
-  const fromLink = !!(params.get("q") || params.get("cat") || params.get("open"));
+  // Kategori dari Beranda (?cat=) membuka daftar terfilter, bukan Agen Cari. Agen hanya untuk kalimat (?q=).
+  const fromLink = !!(params.get("q") || params.get("open"));
+  const catParam = params.get("cat");
+  const initialCat = CATEGORIES.some((c) => c.code === catParam) ? (catParam as CategoryCode) : null;
   const [mode, setMode] = useState<"browse" | "agent">(fromLink ? "agent" : "browse");
   const [seen, setSeen] = useState(fromLink);
   if (fromLink !== seen) {
@@ -537,6 +552,8 @@ function SearchModes() {
   return (
     <div className="page page-browse">
       <BrowseView
+        key={initialCat ?? ""}
+        initialCat={initialCat}
         onAgent={(q) => {
           if (q.trim()) router.replace(`/search?q=${encodeURIComponent(q.trim())}`, { scroll: false });
           setMode("agent");
@@ -547,9 +564,10 @@ function SearchModes() {
 }
 
 export default function Page() {
+  const { role } = useStore();
   return (
     <Suspense fallback={<div className="skeleton h-40 mt-6" />}>
-      <SearchModes />
+      {role === "provider" ? <NeedSearch /> : <SearchModes />}
     </Suspense>
   );
 }

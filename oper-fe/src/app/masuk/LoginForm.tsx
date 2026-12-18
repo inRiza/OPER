@@ -51,7 +51,7 @@ export function LoginForm() {
     setBusy("form");
     signIn({ id: u.id, name: u.name, email: u.email, role: u.role, demo: u.demo, providerId: u.providerId, interests: u.interests ?? [], pickupPref: u.pickupPref ?? null, loc: u.loc ?? null, note: u.note ?? null }, u.area);
     const fresh =
-      u.role === "provider" && (!u.providerId || firstService !== undefined) ? `/me/services/new${firstService ? `?cat=${firstService}${other ? `&jenis=${encodeURIComponent(other)}` : ""}` : ""}` : u.role === "provider" ? "/feed" : "/beranda";
+      u.role === "provider" && (!u.providerId || firstService !== undefined) ? `/me/services/new${firstService ? `?cat=${firstService}${other ? `&jenis=${encodeURIComponent(other)}` : ""}` : ""}` : "/beranda";
     const safe = next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/masuk") ? next : fresh;
     setTimeout(() => router.replace(safe), 300);
   };
@@ -72,7 +72,7 @@ export function LoginForm() {
     if (acc) {
       auto.current = true;
       go(acc, acc.id);
-    } else if (user && !busy) router.replace(user.role === "provider" ? "/feed" : "/beranda");
+    } else if (user && !busy) router.replace("/beranda");
   });
 
   const submitLogin = () => {

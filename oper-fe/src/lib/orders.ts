@@ -4,8 +4,8 @@ import type { Service } from "@oper/be/seed";
  * Pesanan dari tombol "Pesan sekarang" (atau dari penawaran yang disetujui lewat Agen Cari).
  * Status tidak disimpan sebagai teks, tapi DIHITUNG dari waktu, supaya tetap benar setelah halaman dimuat ulang.
  *
- * SIMULASI demo: penjual menerima otomatis ±3,5 dtk setelah dipesan, lalu (bila penjual datang ke pengguna)
- * berangkat 1,5 dtk kemudian dan perjalanannya dipercepat menjadi DUR ms.
+ * Penjual menerima dari akunnya sendiri (tidak ada penerimaan otomatis). Setelah diterima, bila penjual datang ke pengguna,
+ * dia berangkat 1,5 dtk kemudian dan perjalanannya disimulasikan (dipercepat menjadi DUR ms).
  */
 export type Order = {
   id: string;
@@ -25,7 +25,7 @@ export type Order = {
   declined?: boolean;
 };
 
-export const ACCEPT_AFTER = 3500;
+
 export const DEPART_AFTER = 1500;
 export const DUR = 40000;
 

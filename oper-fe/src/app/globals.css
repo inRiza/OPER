@@ -175,7 +175,7 @@
 @media (min-width: 1024px) {
   .top-title { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
   .user-btn-text { display: block; }
-  .shell > .page:not(.agent-page):not(.chat-room):not(.page-browse) { max-width: 1120px; margin-inline: auto; }
+  .shell > .page:not(.agent-page):not(.agent-stage):not(.chat-room):not(.page-browse) { max-width: 1120px; margin-inline: auto; }
 }
 .topbar-inner { height: var(--topbar-h); display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 var(--gutter); }
 
@@ -1578,3 +1578,39 @@ a.cmp-cell:hover { text-decoration: underline; text-underline-offset: 2px; }
 .loc-opt-ico { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: #fff; color: var(--brand); }
 .loc-opt-k { display: block; font-size: 14px; font-weight: 600; }
 .loc-opt-v { display: block; margin-top: 1px; font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+
+/* Dialog konfirmasi + tombol bersudut (maks. rounded-lg) untuk Agenda */
+.dlg-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; }
+.dlg-wrap .sheet-backdrop { z-index: 0; }
+.dlg { position: relative; z-index: 1; width: min(420px, 100%); background: var(--surface); border-radius: 12px; padding: 20px; box-shadow: 0 24px 60px -20px #0008; }
+.dlg-title { font-size: 17px; font-weight: 600; line-height: 1.3; }
+.dlg-body { margin-top: 8px; font-size: 14px; line-height: 1.5; color: var(--ink-soft); }
+.dlg-actions { margin-top: 18px; display: flex; justify-content: flex-end; gap: 8px; }
+.sq-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 13.5px; font-weight: 600; white-space: nowrap; transition: background 150ms ease, border-color 150ms ease; }
+.sq-btn:not(:disabled):hover { background: var(--subtle); }
+.sq-btn:disabled { opacity: 0.5; }
+.sq-primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
+.sq-primary:not(:disabled):hover { background: var(--brand-ink, var(--brand)); }
+.sq-danger { background: #b42318; border-color: #b42318; color: #fff; }
+.sq-danger:not(:disabled):hover { background: #912018; }
+.sq-icon { width: 38px; padding: 0; }
+.sq-icon.sq-del { color: #b42318; }
+.sq-icon.sq-del:not(:disabled):hover { background: #fdecea; border-color: #f3b8b2; }
+.plan-sum { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin-top: 4px; font-size: 13.5px; }
+.plan-sum dt { color: var(--muted); }
+.plan-sum dd { font-weight: 600; color: var(--ink); }
+.field-err { display: block; margin-top: 4px; font-size: 12.5px; color: #b42318; }
+.field.is-err { border-color: #d92d20; }
+
+/* Cari: filter dropdown + peta yang bisa ditutup */
+.browse-dd { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.browse-dd .sel-btn { min-height: 42px; font-size: 14px; padding: 0 10px 0 12px; }
+.browse-dd .sel-ico { width: 24px; height: 24px; border-radius: 7px; }
+.browse-dd .sel-list { min-width: 220px; z-index: 60; }
+.map-launch { flex: none; display: grid; place-items: center; width: 48px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface); color: var(--ink-soft); transition: border-color 150ms ease, color 150ms ease; }
+.map-launch:hover { border-color: var(--brand); color: var(--brand); }
+.map-close { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 8px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.map-close:hover { background: var(--subtle); color: var(--ink); }
+@media (min-width: 1200px) {
+  .browse-layout.no-map { grid-template-columns: minmax(0, 1fr); }
+}

@@ -52,7 +52,7 @@ export type Ev = {
   at: number;
   title: string;
   sub: string;
-  kind: "job" | "plan" | "sim";
+  kind: "job" | "plan";
   href?: string;
   status?: string;
   price?: number | null;
@@ -96,18 +96,6 @@ export function planEvents(plans: Plan[], days: number[]): Ev[] {
   return out;
 }
 
-/** 🧪 Contoh pesanan masuk untuk penyedia demo, supaya jadwal tidak kosong saat pertama dibuka. */
-export function simBookings(now: number, providerId: string | null): Ev[] {
-  if (!providerId) return [];
-  const d0 = startOfDay(now);
-  const rows: [number, number, string, string, number][] = [
-    [0, 13 * 60, "Angkut kasur dan meja belajar", "Fikri, Sekeloa ke Cisitu", 80000],
-    [1, 8 * 60, "Pindahan kos 1 kamar", "Nadia, Dago ke Tubagus", 150000],
-    [2, 16 * 60, "Antar lemari 2 pintu", "Bagas, Cisitu", 90000],
-    [4, 9 * 60 + 30, "Angkut kardus buku 12 dus", "Tiara, Ganesha ke Sekeloa", 70000],
-  ];
-  return rows.map(([d, m, title, sub, price], i) => ({ id: `sim-${i}`, at: d0 + d * DAY + m * 60000, title, sub, kind: "sim" as const, status: "🧪 contoh", price }));
-}
 
 export type Task = { id: string; text: string; sub: string; href: string; tone: "act" | "wait" };
 
@@ -118,7 +106,8 @@ export function providerTasks(convs: Conversation[], services: Service[]): Task[
     const j = c.job;
     const sent = c.quotes.find((q) => q.status === "sent");
     if (!j) {
-      if (sent) out.push({ id: c.id, text: `Menunggu jawaban ${c.otherName}`, sub: `Penawaran untuk "${title}"`, href: `/chat/${c.id}`, tone: "wait" });
+      if (c.orderReq?.status === "waiting") out.push({ id: c.id, text: `Konfirmasi pesanan dari ${c.otherName}`, sub: `Pesan sekarang: "${title}"`, href: `/chat/${c.id}`, tone: "act" });
+      else if (sent) out.push({ id: c.id, text: `Menunggu jawaban ${c.otherName}`, sub: `Penawaran untuk "${title}"`, href: `/chat/${c.id}`, tone: "wait" });
       else out.push({ id: c.id, text: `Kirim penawaran ke ${c.otherName}`, sub: title, href: `/chat/${c.id}`, tone: "act" });
       continue;
     }

@@ -36,7 +36,7 @@ export function AgentMsg({ meta, children }: { meta?: React.ReactNode; children:
 type Check = { missing: { key: MissingKey; question: string; options: string[] }[]; clean: string; budgetRemoved: boolean; mode: "ai" | "rules" };
 
 export function AskProposal({ hits, initial, category, onAsk, onHover }: { hits: Hit[]; initial: string; category: CategoryCode | null; onAsk: (ns: number[], question: string) => void; onHover: (n: number | null) => void }) {
-  const { model } = useStore();
+  const { model, toast } = useStore();
   const [q, setQ] = useState(() => stripBudget(initial).text);
   const [picked, setPicked] = useState<number[]>(() => hits.slice(0, MAX_ASK).map((h) => h.n));
   const [checking, setChecking] = useState(false);
@@ -51,6 +51,12 @@ export function AskProposal({ hits, initial, category, onAsk, onHover }: { hits:
     let c: Check;
     try {
       const r = await fetch("/api/ask/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: q.trim(), category, model }) });
+      if (r.status === 503) {
+        // Gemini gagal dan fallback aturan mati: beri tahu, jangan lanjut dengan aturan.
+        toast(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "Agen AI belum bisa dipakai. Coba lagi sebentar.");
+        setChecking(false);
+        return;
+      }
       if (!r.ok) throw new Error(String(r.status));
       c = (await r.json()) as Check;
     } catch {

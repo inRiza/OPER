@@ -4,25 +4,124 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, ChevronDown, ChevronRight, House, LoaderCircle, LocateFixed, MapPin, MessageSquareText, Navigation } from "lucide-react";
-import { MAIN_CATEGORIES, areaLabel, areaOf, areaShort, inBounds, isOpenAt, withNeighbors, type AreaCode, type LatLng } from "@oper/be/domain";
+import { MAIN_CATEGORIES, areaLabel, areaOf, areaShort, distanceKm, inBounds, isOpenAt, serviceLocation, withNeighbors, type AreaCode, type LatLng } from "@oper/be/domain";
 import { reverseName } from "@/lib/geo";
 import { LocationPicker } from "@/components/LocationPicker";
+import { AgentInboxPromo } from "@/components/AgentInbox";
+import { NeedPosts } from "@/components/NeedPosts";
 import { provider } from "@oper/be/seed";
 import { RotatingPlaceholder } from "@/components/RotatingPlaceholder";
 import { ServiceCard } from "@/components/ServiceCard";
 import { SectionHead, Sheet, useMounted } from "@/components/ui";
-import { useStore } from "@/lib/store";
+import { planStatus, useStore } from "@/lib/store";
 
 export default function Home() {
+  const { role } = useStore();
+  return role === "provider" ? <ProviderHome /> : <RequesterHome />;
+}
+
+function HeroStreets() {
+  return (
+    <>
+      <svg className="home-hero2-streets" viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" aria-hidden>
+        <path d="M-10 60 C 80 40, 160 90, 260 70 S 380 30, 420 50" />
+        <path d="M-10 160 C 90 140, 200 190, 300 150 S 390 130, 420 140" />
+        <path d="M120 -10 C 110 60, 150 120, 130 230" />
+        <path d="M290 -10 C 300 80, 260 150, 280 230" />
+        <path d="M-10 110 L 420 100" className="thin" />
+        <path d="M210 -10 L 200 230" className="thin" />
+      </svg>
+      <span className="home-hero2-sun" aria-hidden />
+    </>
+  );
+}
+
+/** Beranda penyedia: cari kebutuhan, kebutuhan sekitar & semua, plus pintasan agen pencari kerja. */
+function ProviderHome() {
+  const { area, needs, myProviderServices } = useStore();
+  const [pick, setPick] = useState(false);
+  const reach = useMemo(() => withNeighbors([area]), [area]);
+  const open = needs.filter((n) => n.status === "open" && !n.mine).sort((a, b) => b.createdAt - a.createdAt);
+  const nearby = open.filter((n) => n.areas.some((a) => reach.includes(a)));
+  const others = open.filter((n) => !nearby.includes(n));
+  const myCats = new Set<string>(myProviderServices.map((s) => s.category));
+  const cats = [...MAIN_CATEGORIES].sort((a, b) => Number(myCats.has(b.code)) - Number(myCats.has(a.code)));
+
+  return (
+    <div className="page">
+      <section className="home-hero2">
+        <HeroStreets />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icons3d/megaphone.webp" alt="" className="home-hero2-pin" aria-hidden />
+        <div className="relative">
+          <LocationBar onOpen={() => setPick(true)} />
+          <h1 className="home-hero2-title">
+            Cari kerja di sekitar <span className="whitespace-nowrap">{areaShort(area)}?</span>
+          </h1>
+          <p className="home-hero2-sub">
+            {nearby.length} tetangga sedang butuh bantuan. <span className="hand">dari tetangga, untuk tetangga.</span>
+          </p>
+        </div>
+      </section>
+
+      <section className="section !mt-6">
+        <div className="cat-grid stagger">
+          {cats.map((c) => (
+            <Link key={c.code} href={`/search?cat=${c.code}`} className="cat-tile">
+              <span className="cat-ico cat-ico-3d">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/icons3d/${c.code}.webp`} alt="" width={34} height={34} loading="lazy" />
+              </span>
+              <span>{c.label.split(/[ /]/)[0]}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <AgentInboxPromo />
+
+      <section className="section">
+        <SectionHead title="Sekitar yang butuh bantuan" sub={`${areaShort(area)} dan area sebelah`}>
+          <Link href="/search" className="link">
+            Semua <ChevronRight size={14} />
+          </Link>
+        </SectionHead>
+        {nearby.length ? (
+          <NeedPosts list={nearby.slice(0, 5)} />
+        ) : (
+          <p className="text-sm muted mt-2">Belum ada kebutuhan terbuka di sekitarmu. Jadwalkan agen supaya kamu dikabari saat ada yang baru.</p>
+        )}
+      </section>
+
+      {others.length > 0 && (
+        <section className="section">
+          <SectionHead title="Semua kebutuhan" sub="Dari area lain di sekitar kampus">
+            <Link href="/search" className="link">
+              Cari <ChevronRight size={14} />
+            </Link>
+          </SectionHead>
+          <NeedPosts list={others.slice(0, 6)} />
+        </section>
+      )}
+
+      <Sheet open={pick} onClose={() => setPick(false)} label="Pilih lokasi" title={<b className="sheet-title">Lokasimu di mana?</b>}>
+        <AreaSheet onDone={() => setPick(false)} />
+      </Sheet>
+    </div>
+  );
+}
+
+function RequesterHome() {
   const router = useRouter();
-  const { area, listedServices: allServices, role, needs, plans, user } = useStore();
+  const { area, listedServices: allServices, role, plans, user, myLoc } = useStore();
   const interests = user?.interests ?? [];
   const pickupPref = user?.pickupPref ?? null;
-  const todo = plans.filter((x) => !x.done).length;
+  const todo = plans.filter((x) => planStatus(x) === "scheduled").length;
   const [q, setQ] = useState("");
   const [pick, setPick] = useState(false);
   const reach = useMemo(() => withNeighbors([area]), [area]);
   const near = useMemo(() => allServices.filter((s) => s.areas.some((a) => reach.includes(a))), [allServices, reach]);
+  const nearest = useMemo(() => allServices.map((s) => ({ s, km: distanceKm(myLoc, serviceLocation(s)) })).sort((a, b) => a.km - b.km).slice(0, 4), [allServices, myLoc]);
   const mounted = useMounted();
   const openNow = mounted ? near.filter((s) => isOpenAt(s.schedule) === true).slice(0, 8) : [];
   const fresh = [...near].sort((a, b) => a.createdDaysAgo - b.createdDaysAgo).slice(0, 4);
@@ -30,22 +129,13 @@ export default function Home() {
   // Dari pendaftaran: kategori yang sering dibutuhkan tampil duluan, jasa yang menjemput diutamakan kalau diminta.
   const cats = [...MAIN_CATEGORIES].sort((a, b) => Number(interests.includes(b.code)) - Number(interests.includes(a.code)));
   const forYou = role === "requester" && interests.length ? near.filter((s) => interests.includes(s.category)).sort((a, b) => (pickupPref ? Number(b.pickup === true) - Number(a.pickup === true) : 0)).slice(0, 4) : [];
-  const openNeeds = needs.filter((n) => n.status === "open" && n.areas.some((a) => reach.includes(a)));
 
   const go = (text: string) => text.trim() && router.push(`/search?q=${encodeURIComponent(text.trim())}`);
 
   return (
     <div className="page">
       <section className="home-hero2">
-        <svg className="home-hero2-streets" viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" aria-hidden>
-          <path d="M-10 60 C 80 40, 160 90, 260 70 S 380 30, 420 50" />
-          <path d="M-10 160 C 90 140, 200 190, 300 150 S 390 130, 420 140" />
-          <path d="M120 -10 C 110 60, 150 120, 130 230" />
-          <path d="M290 -10 C 300 80, 260 150, 280 230" />
-          <path d="M-10 110 L 420 100" className="thin" />
-          <path d="M210 -10 L 200 230" className="thin" />
-        </svg>
-        <span className="home-hero2-sun" aria-hidden />
+        <HeroStreets />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons3d/pin.webp" alt="" className="home-hero2-pin" aria-hidden />
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -91,17 +181,32 @@ export default function Home() {
         </div>
       </section>
 
-      <Link href={role === "provider" ? "/feed" : "/need/new"} className="promo">
+      <Link href="/need/new" className="promo">
         <span className="promo-3d" aria-hidden>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons3d/megaphone.webp" alt="" width={30} height={30} />
         </span>
         <span className="flex-1 min-w-0">
-          <b className="row-title">{role === "provider" ? `${openNeeds.length} orang butuh bantuan di sekitarmu` : "Tidak ketemu yang pas?"}</b>
-          <span className="row-sub">{role === "provider" ? "Lihat papan Sekitar dan tawarkan bantuan." : "Posting kebutuhan + fee, biar penyedia sekitar yang datang."}</span>
+          <b className="row-title">Tidak ketemu yang pas?</b>
+          <span className="row-sub">Posting kebutuhan + fee, biar penyedia sekitar yang datang.</span>
         </span>
         <ArrowRight size={18} className="muted" />
       </Link>
+
+      {nearest.length > 0 && (
+        <section className="section">
+          <SectionHead title="Terdekat dari kamu" sub="Diurutkan dari jarak ke lokasimu">
+            <Link href="/search" className="link">
+              Semua <ChevronRight size={14} />
+            </Link>
+          </SectionHead>
+          <div className="list card-grid">
+            {nearest.map(({ s }) => (
+              <ServiceCard key={s.id} s={s} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {role === "requester" && (
         <Link href="/agenda" className="promo lg:!hidden">
@@ -110,8 +215,8 @@ export default function Home() {
             <img src="/icons3d/calendar.webp" alt="" width={30} height={30} />
           </span>
           <span className="flex-1 min-w-0">
-            <b className="row-title">{todo ? `${todo} rencana minggu ini` : "Rencanakan kebutuhan minggu ini"}</b>
-            <span className="row-sub">Agenda: catat dulu, cari penyedianya saat waktunya dekat.</span>
+            <b className="row-title">{todo ? `${todo} kebutuhan terjadwal` : "Jadwalkan kebutuhanmu"}</b>
+            <span className="row-sub">Agenda: atur jadwal, Oper memposting ke penyedia sekitar pada waktunya.</span>
           </span>
           <ArrowRight size={18} className="muted" />
         </Link>

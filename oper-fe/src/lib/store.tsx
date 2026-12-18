@@ -6,7 +6,7 @@ import { PROVIDERS, SERVICES, provider, registerProviders, seedNeeds, type Need,
 import type { NeedCard } from "@oper/be/agent/parse";
 import { DEFAULT_MODEL, type ModelId } from "@oper/be/agent/models";
 import { simAnswer } from "./sim";
-import { ACCEPT_AFTER, DEPART_AFTER, DUR, comesToUser, type Order } from "./orders";
+import { DEPART_AFTER, DUR, comesToUser, type Order } from "./orders";
 import { serviceInput } from "./serviceInput";
 import { fromLive, isLiveProvider, localId, mergeLive, stable, toLive, type LiveConv } from "@oper/be/live";
 
@@ -43,7 +43,62 @@ export type WorkShot = { id: string; providerId: string; serviceId: string | nul
 export type ProfileEdit = { bio?: string; replyMin?: number | null; hideSamples?: boolean; pinned?: string[] };
 export type ServicePatch = Partial<Pick<Service, "title" | "description" | "areas" | "packages" | "pickup" | "terms">> & { paused?: boolean; removed?: boolean; fullOn?: string };
 
-export type Plan = { id: string; title: string; category: string | null; date: string; time: string | null; budget: number | null; note: string | null; weekly: boolean; done: boolean; at: number };
+/**
+ * Rencana = jadwal siaran kebutuhan. Pada tanggal+jam itu kebutuhannya otomatis diposting ke penyedia sekitar
+ * (atau lebih cepat lewat "Posting sekarang"). Mingguan: setelah diposting, jadwal maju 7 hari.
+ */
+export type Plan = {
+  id: string;
+  title: string;
+  category: string | null;
+  /** Deskripsi jasa bila kategori "Jasa lainnya". */
+  desc?: string | null;
+  date: string;
+  time: string | null;
+  budget: number | null;
+  note: string | null;
+  weekly: boolean;
+  status?: "scheduled" | "posted";
+  needId?: string | null;
+  postedAt?: number | null;
+  /** Seri broadcast di server (/api/needs). Server yang menayangkan ke penyedia sungguhan tepat waktu. */
+  seriesId?: string | null;
+  /** Data lama sebelum penjadwalan: dianggap sudah selesai. */
+  done?: boolean;
+  at: number;
+};
+/** Kartu kebutuhan dari rencana. */
+export function planCard(p: Pick<Plan, "title" | "desc" | "note" | "category" | "budget" | "date" | "time">): NeedCard {
+  const due = new Date(planDue(p));
+  const when = `${due.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short" })} ${String(due.getHours()).padStart(2, "0")}.${String(due.getMinutes()).padStart(2, "0")}`;
+  const text = [p.desc ? `${p.title}: ${p.desc}` : p.title, p.note].filter(Boolean).join(". ");
+  return { category: (p.category as CategoryCode | null) ?? null, text, areas: [], routeFrom: null, routeTo: null, neededText: when, duration: null, budget: p.budget };
+}
+
+/** Kirim broadcast ke server. Mengembalikan id seri, atau null bila gagal (simulasi lokal tetap jalan). */
+async function broadcastNeed(b: { card: NeedCard; title?: string; loc: LatLng | null; postAt?: number; weekly?: boolean }): Promise<string | null> {
+  const text = b.card.text.trim();
+  const title = (b.title ?? text.split(/[.:\n]/)[0]).trim().slice(0, 60);
+  try {
+    const r = await fetch("/api/needs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ category: b.card.category, title, body: text, neededText: b.card.neededText, budget: b.card.budget, postAt: b.postAt, weekly: b.weekly, loc: b.loc }),
+    });
+    if (!r.ok) return null;
+    return ((await r.json()) as { seriesId: string }).seriesId;
+  } catch {
+    return null;
+  }
+}
+
+export const planStatus = (p: Plan): "scheduled" | "posted" => p.status ?? (p.done ? "posted" : "scheduled");
+/** Waktu siaran (ms) dari tanggal + jam rencana, waktu lokal. */
+export const planDue = (p: Pick<Plan, "date" | "time">) => {
+  const [y, m, d] = p.date.split("-").map(Number);
+  const [h, mi] = (p.time ?? "09:00").split(":").map(Number);
+  return new Date(y, m - 1, d, h, mi).getTime();
+};
 
 type State = {
   user: User | null;
@@ -101,7 +156,9 @@ function useOperState() {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const saved = JSON.parse(raw) as Partial<State>;
-        setS((cur) => ({ ...cur, ...saved }));
+        // Peran mengikuti akun (tidak bisa diganti manual). Data lama yang sempat diganti dikembalikan.
+        const role = saved.user ? (saved.user.providerId ? "provider" : saved.user.role) : saved.role;
+        setS((cur) => ({ ...cur, ...saved, ...(role ? { role } : {}) }));
       }
     } catch {}
     setReady(true);
@@ -491,8 +548,10 @@ function useOperState() {
   const giveFeedback = useCallback((convId: string, fulfilled: boolean, recommend: boolean) => patchConv(convId, (c) => ({ ...c, feedback: { fulfilled, recommend } })), [patchConv]);
 
   const postNeed = useCallback(
-    (card: NeedCard) => {
+    (card: NeedCard, opts: { remote?: boolean; title?: string } = {}) => {
       const id = uid();
+      // Siarkan juga ke server supaya penyedia sungguhan melihatnya di inbox (acc manual).
+      if (s.user && opts.remote !== false) void broadcastNeed({ card, title: opts.title, loc: here?.loc ?? s.user.loc ?? null });
       const need: Need = { id, author: PERSONA[s.role].name, mine: true, category: card.category, text: card.text, areas: card.areas.length ? card.areas : [s.area], routeFrom: card.routeFrom, routeTo: card.routeTo, neededText: card.neededText, duration: card.duration, budget: card.budget, createdAt: Date.now(), offers: 0, status: "open" };
       setS((cur) => ({ ...cur, needs: [need, ...cur.needs] }));
       const reach = withNeighbors(need.areas);
@@ -521,7 +580,7 @@ function useOperState() {
       });
       return id;
     },
-    [s.role, s.area, listedServices, later, toast],
+    [s.role, s.area, s.user, here, listedServices, later, toast],
   );
 
   const offerHelp = useCallback(
@@ -589,14 +648,71 @@ function useOperState() {
   const set = useCallback(<K extends keyof State>(k: K, v: State[K]) => setS((cur) => ({ ...cur, [k]: v })), []);
 
   const addPlan = useCallback(
-    (p: Omit<Plan, "id" | "done" | "at">) => {
-      setS((cur) => ({ ...cur, plans: [...(cur.plans ?? []), { ...p, id: uid(), done: false, at: Date.now() }] }));
-      toast("Rencana disimpan");
+    (p: Omit<Plan, "id" | "done" | "at" | "status" | "needId" | "postedAt" | "seriesId">) => {
+      const id = uid();
+      setS((cur) => ({ ...cur, plans: [...(cur.plans ?? []), { ...p, id, status: "scheduled", needId: null, postedAt: null, seriesId: null, at: Date.now() }] }));
+      toast("Jadwal posting disimpan");
+      if (!s.user) return;
+      const card = planCard(p);
+      void broadcastNeed({ card, title: p.title, loc: here?.loc ?? s.user.loc ?? null, postAt: planDue(p), weekly: p.weekly }).then((seriesId) => {
+        if (seriesId) setS((cur) => ({ ...cur, plans: (cur.plans ?? []).map((x) => (x.id === id ? { ...x, seriesId } : x)) }));
+      });
     },
-    [toast],
+    [s.user, here, toast],
   );
-  const togglePlan = useCallback((id: string) => setS((cur) => ({ ...cur, plans: (cur.plans ?? []).map((p) => (p.id === id ? { ...p, done: !p.done } : p)) })), []);
-  const removePlan = useCallback((id: string) => setS((cur) => ({ ...cur, plans: (cur.plans ?? []).filter((p) => p.id !== id) })), []);
+  /** Siarkan rencana sebagai kebutuhan (otomatis saat jatuh tempo, atau manual "Posting sekarang"). */
+  const postPlan = useCallback(
+    (id: string, manual = false) => {
+      const p = (s.plans ?? []).find((x) => x.id === id);
+      if (!p || planStatus(p) !== "scheduled") return;
+      // Seri server: otomatis = server sudah menayangkan sendiri; manual = minta server tayangkan sekarang.
+      if (p.seriesId && manual) void fetch(`/api/needs/series/${p.seriesId}`, { method: "PATCH" }).catch(() => {});
+      const needId = postNeed({ ...planCard(p), areas: [s.area] }, { remote: !p.seriesId, title: p.title });
+      const now = Date.now();
+      setS((cur) => ({
+        ...cur,
+        plans: (cur.plans ?? []).map((x) => {
+          if (x.id !== id) return x;
+          if (!x.weekly) return { ...x, status: "posted", needId, postedAt: now };
+          // Mingguan: maju ke minggu berikutnya yang belum lewat.
+          let next = planDue(x) + 7 * 86400000;
+          while (next <= now) next += 7 * 86400000;
+          const d = new Date(next);
+          const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          return { ...x, date, status: "scheduled", needId, postedAt: now };
+        }),
+      }));
+      toast(manual ? "Kebutuhan diposting ke penyedia sekitar" : `Jadwal "${p.title}" diposting otomatis`);
+    },
+    [s.plans, s.area, postNeed, toast],
+  );
+  // Penjadwal: cek rencana yang jatuh tempo saat aplikasi dibuka dan tiap 30 detik.
+  const postPlanRef = useRef(postPlan);
+  useEffect(() => {
+    postPlanRef.current = postPlan;
+  });
+  const plansRef = useRef(s.plans);
+  useEffect(() => {
+    plansRef.current = s.plans;
+  });
+  useEffect(() => {
+    if (!ready) return;
+    const tick = () => {
+      const now = Date.now();
+      for (const p of plansRef.current ?? []) if (planStatus(p) === "scheduled" && planDue(p) <= now) postPlanRef.current(p.id);
+    };
+    const first = setTimeout(tick, 1500);
+    const iv = setInterval(tick, 30000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(iv);
+    };
+  }, [ready]);
+  const removePlan = useCallback((id: string) => {
+    const p = (plansRef.current ?? []).find((x) => x.id === id);
+    if (p?.seriesId) void fetch(`/api/needs/series/${p.seriesId}`, { method: "DELETE" }).catch(() => {});
+    setS((cur) => ({ ...cur, plans: (cur.plans ?? []).filter((x) => x.id !== id) }));
+  }, []);
 
   const togglePref = useCallback(
     (id: string) => {
@@ -618,13 +734,14 @@ function useOperState() {
       const convId = existing?.id ?? uid();
       const comes = comesToUser(svc);
       const live = liveMeta(svc.providerId);
-      // Ke penyedia live: menunggu penyedia menerima dari akunnya, bukan diterima otomatis.
-      const waitsLive = !!live && !opts.accepted;
-      const acceptAt = opts.accepted ? now : waitsLive ? WAIT_FOREVER : now + ACCEPT_AFTER;
+      // Tidak ada penerimaan otomatis: pesanan masuk ke inbox penyedia dan menunggu dia menerima dari akunnya.
+      // Penyedia tanpa akun (data contoh) tidak pernah menerima, jadi pesanannya tetap menunggu.
+      const waits = !opts.accepted;
+      const acceptAt = waits ? WAIT_FOREVER : now;
       const pkg = [...svc.packages].filter((x) => x.priceMin != null).sort((a, b) => a.priceMin! - b.priceMin!)[0];
-      const order: Order = { id: uid(), serviceId, convId, createdAt: now, acceptAt, comes, startAt: comes ? (waitsLive ? WAIT_FOREVER : acceptAt + DEPART_AFTER) : null, dur: DUR, price: opts.price ?? pkg?.priceMin ?? null, unit: opts.unit ?? pkg?.unit ?? null, doneAt: null };
+      const order: Order = { id: uid(), serviceId, convId, createdAt: now, acceptAt, comes, startAt: comes ? (waits ? WAIT_FOREVER : acceptAt + DEPART_AFTER) : null, dur: DUR, price: opts.price ?? pkg?.priceMin ?? null, unit: opts.unit ?? pkg?.unit ?? null, doneAt: null };
       const sys: Msg = { id: uid(), from: "system", kind: "system", text: opts.accepted ? "Pesanan dibuat dari penawaran yang disetujui." : "Pesanan dibuat lewat Pesan sekarang. Menunggu konfirmasi penjual.", at: now };
-      const orderReq = waitsLive ? { price: order.price, unit: order.unit, at: now, status: "waiting" as const } : undefined;
+      const orderReq = waits ? { price: order.price, unit: order.unit, at: now, status: "waiting" as const } : undefined;
       setS((cur) => {
         const has = cur.convs.some((c) => c.id === convId);
         const convs = has
@@ -632,15 +749,9 @@ function useOperState() {
           : [{ id: convId, serviceId, needId: null, myRole: "requester" as const, otherName: p.name, otherProviderId: p.id, messages: [sys], quotes: [], job: null, feedback: null, unread: 0, lastAt: now, live, orderReq }, ...cur.convs];
         return { ...cur, convs, orders: [order, ...cur.orders] };
       });
-      if (!opts.accepted && !waitsLive) {
-        later(ACCEPT_AFTER, () => {
-          patchConv(convId, (c) => ({ ...c, job: c.job ?? { status: "agreed", agreedAt: Date.now() }, messages: [...c.messages, { id: uid(), from: "system", kind: "system", text: "Penjual menerima pesanan. Pekerjaan tercatat: Disepakati.", at: Date.now() }] }));
-          pushMsg(convId, { from: "them", kind: "text", text: comes ? "Pesanan diterima ya kak. Saya siap-siap berangkat ke lokasi kakak." : "Pesanan diterima ya kak. Silakan datang ke tempat saya, alamat lengkap saya kirim di sini." });
-        });
-      }
       return order.id;
     },
-    [allServices, s.convs, later, patchConv, pushMsg, liveMeta],
+    [allServices, s.convs, liveMeta],
   );
 
   /** Penyedia live memutuskan pesanan "Pesan sekarang". */
@@ -768,7 +879,8 @@ function useOperState() {
     [applyServer, later, toast],
   );
 
-  const ident = s.user ? `${reqId}|${PERSONA.provider.providerId}` : null;
+  // Penyedia: akun yang punya profil penyedia memakai id-nya sendiri; selain itu persona demo Pak Asep.
+  const ident = s.user ? `${reqId}|${s.user.providerId ?? PERSONA.provider.providerId}` : null;
   const liveStatus: LiveStatus = !ready || !ident ? "off" : liveRaw;
 
   // Kirim salinan live yang berbeda dari versi server terakhir.
@@ -891,7 +1003,7 @@ function useOperState() {
 
   return {
     ...s, plans: s.plans ?? [], svcPatch, shots: s.shots ?? [], profiles: s.profiles ?? {}, replies: s.replies ?? {}, ready, persona, allServices, listedServices, isPaused, isFull, myProviderId, myProviderServices, convs: visibleConvs, allConvs: s.convs, orders, reviews, liveStatus, msgPending, convSync, resetDemo, resetting, unread, toastMsg,
-    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, decideOrder, agentAsk, agentChoose, askFollowup, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, report, cancelJob, withdrawQuote, confirmJob, addPlan, togglePlan, removePlan, postNeed, offerHelp, patchService, addShot, removeShot, editProfile, replyReview, refreshCatalog, setProviderId, setView, reset, catalogReady: catalogSettled,
+    set, signIn, signOut, toast, togglePref, placeOrder, finishOrder, openServiceChat, decideOrder, agentAsk, agentChoose, askFollowup, sendText, sendNeedCard, acceptQuote, myQuote, moveJob, giveFeedback, payJob, receivePay, report, cancelJob, withdrawQuote, confirmJob, addPlan, postPlan, removePlan, postNeed, offerHelp, patchService, addShot, removeShot, editProfile, replyReview, refreshCatalog, setProviderId, setView, reset, catalogReady: catalogSettled,
     providers: PROVIDERS,
     myLoc,
     area,

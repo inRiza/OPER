@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { BadgeCheck, CalendarPlus, Check, ChevronRight, CircleDollarSign, ClipboardList, Clock, HandCoins, Megaphone, MessageCircle, Search, Star, Trash2, Wallet, Wrench } from "lucide-react";
-import { CATEGORIES, catLabel, rupiah } from "@oper/be/domain";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { BadgeCheck, Bot, Play, CalendarClock, CalendarPlus, ChevronRight, CircleDollarSign, ClipboardList, Clock, HandCoins, Megaphone, MessageCircle, Send, Star, Trash2, Wallet, Wrench } from "lucide-react";
+import { BANNED, CATEGORIES, areaLabel, catLabel, rupiah, type CategoryCode } from "@oper/be/domain";
+import { hasContact } from "@oper/be/kb";
+import { durText, useAgentInbox, usePendingOrders, type AgentRun, type RunState } from "@/components/AgentInbox";
+import { Select } from "@/components/Select";
 import { CatIcon } from "@/components/icons";
-import { Empty, Field, Sheet } from "@/components/ui";
-import { DAY_SHORT, TEMPLATES, activityLog, dayKey, hm, jobEvents, planEvents, providerTasks, simBookings, startOfDay, weekFrom, acceptedQuote, type Ev, type LogRow } from "@/lib/agenda";
-import { useStore, type Plan } from "@/lib/store";
+import { ConfirmDialog, Empty, Field, Sheet } from "@/components/ui";
+import { DAY_SHORT, TEMPLATES, activityLog, dayKey, hm, jobEvents, planEvents, providerTasks, startOfDay, weekFrom, acceptedQuote, type Ev, type LogRow } from "@/lib/agenda";
+import { planDue, planStatus, useStore, type Plan } from "@/lib/store";
 
 function WeekStrip({ days, sel, onSel, dots }: { days: number[]; sel: number; onSel: (d: number) => void; dots: Map<number, number> }) {
   return (
@@ -33,15 +37,15 @@ function WeekStrip({ days, sel, onSel, dots }: { days: number[]; sel: number; on
 
 function EventCard({ e, actions }: { e: Ev; actions?: React.ReactNode }) {
   const body = (
-    <div className={`slot-card ${e.kind === "sim" ? "sim" : e.kind === "plan" ? "plan" : ""} ${e.plan?.done ? "opacity-60" : ""}`}>
+    <div className={`slot-card ${e.kind === "plan" ? "plan" : ""} ${e.plan && planStatus(e.plan) === "posted" ? "opacity-70" : ""}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className={`font-semibold leading-snug ${e.plan?.done ? "line-through" : ""}`}>{e.title}</p>
+          <p className="font-semibold leading-snug">{e.title}</p>
           {e.sub && <p className="text-sm muted mt-0.5">{e.sub}</p>}
         </div>
         <div className="text-right shrink-0">
           {e.price != null && <p className="text-sm font-semibold tabular">{rupiah(e.price)}</p>}
-          <p className="text-xs muted">{e.kind === "plan" ? (e.plan?.done ? "Sudah beres" : "Rencana") : e.status}</p>
+          <p className="text-xs muted">{e.plan ? (planStatus(e.plan) === "posted" ? "Sudah diposting" : "Terjadwal") : e.status}</p>
         </div>
       </div>
       {actions}
@@ -61,15 +65,62 @@ function EventCard({ e, actions }: { e: Ev; actions?: React.ReactNode }) {
   );
 }
 
+type PlanInput = Omit<Plan, "id" | "done" | "at" | "status" | "needId" | "postedAt">;
+type PlanErrors = Partial<Record<"title" | "category" | "desc" | "date" | "budget" | "note", string>>;
+
+const MAX_AHEAD_DAYS = 60;
+
+/** Validasi rencana: judul, jenis jasa, deskripsi (Jasa lainnya), waktu siaran, budget, catatan. */
+function validatePlan(p: PlanInput, now: number): PlanErrors {
+  const e: PlanErrors = {};
+  const title = p.title.trim();
+  if (title.length < 3) e.title = "Judul minimal 3 huruf.";
+  else if (title.length > 60) e.title = "Judul maksimal 60 huruf.";
+  else if (!/[a-z]/i.test(title)) e.title = "Judul harus berisi kata, bukan hanya angka atau simbol.";
+  if (!p.category) e.category = "Pilih jenis jasa.";
+  if (p.category === "lainnya") {
+    const d = (p.desc ?? "").trim();
+    if (d.length < 10) e.desc = "Jelaskan jasanya minimal 10 huruf supaya penyedia paham.";
+    else if (d.length > 200) e.desc = "Deskripsi maksimal 200 huruf.";
+  }
+  const text = [title, p.desc, p.note].filter(Boolean).join(" ");
+  if (BANNED.test(text)) e[p.desc && BANNED.test(p.desc) ? "desc" : "title"] = "Jasa ini tidak diizinkan di Oper.";
+  if (hasContact(text)) e[p.note && hasContact(p.note) ? "note" : p.desc && hasContact(p.desc) ? "desc" : "title"] = "Jangan cantumkan nomor HP, email, atau akun medsos. Penyedia menghubungimu lewat chat Oper.";
+  if (!p.date) e.date = "Pilih tanggal posting.";
+  else {
+    const due = planDue(p);
+    if (Number.isNaN(due)) e.date = "Tanggal atau jam tidak valid.";
+    else if (due < now + 5 * 60000) e.date = "Waktu posting minimal 5 menit dari sekarang. Untuk langsung posting, pakai Posting sekarang setelah disimpan.";
+    else if (due > now + MAX_AHEAD_DAYS * 86400000) e.date = `Jadwal maksimal ${MAX_AHEAD_DAYS} hari ke depan.`;
+  }
+  if (p.budget != null) {
+    if (p.budget < 5000) e.budget = "Budget minimal Rp5.000, atau kosongkan.";
+    else if (p.budget > 50_000_000) e.budget = "Budget maksimal Rp50.000.000.";
+  }
+  if ((p.note ?? "").length > 200) e.note = "Catatan maksimal 200 huruf.";
+  return e;
+}
+
+const whenText = (p: Pick<Plan, "date" | "time" | "weekly">) => {
+  const d = new Date(planDue(p));
+  return `${d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, ${hm(d.getTime())}${p.weekly ? " (tiap minggu)" : ""}`;
+};
+
+const Err = ({ m }: { m?: string }) => (m ? <span className="field-err" role="alert">{m}</span> : null);
+
 function PlanSheet({ open, onClose, seed, defaultDate }: { open: boolean; onClose: () => void; seed: Partial<Plan> | null; defaultDate: string }) {
-  const { addPlan } = useStore();
+  const { addPlan, area } = useStore();
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<string | null>(null);
+  const [desc, setDesc] = useState("");
   const [date, setDate] = useState(defaultDate);
   const [time, setTime] = useState("09:00");
   const [budget, setBudget] = useState("");
   const [note, setNote] = useState("");
   const [weekly, setWeekly] = useState(false);
+  const [tried, setTried] = useState(false);
+  const [confirm, setConfirm] = useState<PlanInput | null>(null);
+  const [now, setNow] = useState(0);
   const [key, setKey] = useState<string | null>(null);
   // Isi ulang form setiap kali sheet dibuka dengan contoh atau tanggal baru (tanpa efek).
   const k = open ? `${seed?.title ?? ""}|${defaultDate}` : null;
@@ -78,62 +129,125 @@ function PlanSheet({ open, onClose, seed, defaultDate }: { open: boolean; onClos
     if (open) {
       setTitle(seed?.title ?? "");
       setCategory(seed?.category ?? null);
+      setDesc(seed?.desc ?? "");
       setDate(defaultDate);
       setTime(seed?.time ?? "09:00");
       setBudget(seed?.budget ? String(seed.budget) : "");
       setNote(seed?.note ?? "");
       setWeekly(seed?.weekly ?? false);
+      setTried(false);
+      setConfirm(null);
     }
   }
+  const input: PlanInput = { title: title.trim(), category, desc: category === "lainnya" ? desc.trim() || null : null, date, time: time || "09:00", budget: budget ? Number(budget) : null, note: note.trim() || null, weekly };
+  const errs = tried ? validatePlan(input, now) : {};
+  const bad = (f: keyof PlanErrors) => (errs[f] ? "is-err" : "");
+
   return (
-    <Sheet open={open} onClose={onClose} label="Tambah rencana" title={<b className="sheet-title">Tambah rencana</b>}>
-      <form
-        className="sheet-body grid gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!title.trim()) return;
-          addPlan({ title: title.trim(), category, date, time: time || null, budget: budget ? Number(budget) : null, note: note.trim() || null, weekly });
+    <>
+      <Sheet open={open && !confirm} onClose={onClose} label="Jadwalkan kebutuhan" title={<b className="sheet-title">Jadwalkan kebutuhan</b>}>
+        <form
+          className="sheet-body grid gap-3"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            const t = Date.now();
+            setNow(t);
+            setTried(true);
+            if (Object.keys(validatePlan(input, t)).length) return;
+            setConfirm(input);
+          }}
+        >
+          <p className="text-sm muted">Pada waktunya, kebutuhan ini otomatis diposting ke penyedia di sekitar {areaLabel(area)}.</p>
+          <Field label="Judul">
+            <input className={`field ${bad("title")}`} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} placeholder="mis. Laundry 5 kg, pindahan kos, servis laptop" autoFocus />
+            <Err m={errs.title} />
+          </Field>
+          <div>
+            <span className="field-label">Jenis jasa</span>
+            <div className="chips-wrap" role="group" aria-label="Jenis jasa">
+              {CATEGORIES.map((c) => (
+                <button type="button" key={c.code} className="chip chip-sm" aria-pressed={category === c.code} onClick={() => setCategory(category === c.code ? null : c.code)}>
+                  <CatIcon code={c.code} size={14} /> {c.label}
+                </button>
+              ))}
+            </div>
+            <Err m={errs.category} />
+          </div>
+          {category === "lainnya" && (
+            <Field label="Jelaskan jasa yang kamu butuhkan">
+              <textarea className={`field min-h-20 resize-none py-2.5 ${bad("desc")}`} rows={3} maxLength={200} value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="mis. foto wisuda 1 jam di Sabuga, hasil 50 foto edit" />
+              <span className="flex justify-between gap-3">
+                <Err m={errs.desc} />
+                <span className="ml-auto mt-1 text-[12px] muted tabular-nums">{desc.length}/200</span>
+              </span>
+            </Field>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Tanggal posting">
+              <input type="date" className={`field ${bad("date")}`} value={date} onChange={(e) => setDate(e.target.value)} required />
+            </Field>
+            <Field label="Jam">
+              <input type="time" className={`field ${bad("date")}`} value={time} onChange={(e) => setTime(e.target.value)} required />
+            </Field>
+          </div>
+          <Err m={errs.date} />
+          <Field label="Budget (Rp, opsional)">
+            <input className={`field tabular ${bad("budget")}`} inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value.replace(/\D/g, "").slice(0, 9))} placeholder="50000" />
+            <Err m={errs.budget} />
+          </Field>
+          <Field label="Catatan (opsional)">
+            <input className={`field ${bad("note")}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Detail barang, lokasi, preferensi" />
+            <Err m={errs.note} />
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} className="h-4 w-4 accent-[var(--brand)]" />
+            Ulangi posting setiap minggu
+          </label>
+          <button className="sq-btn sq-primary w-full !min-h-12 !text-[15px]">
+            <CalendarClock size={18} /> Jadwalkan posting
+          </button>
+        </form>
+      </Sheet>
+      <ConfirmDialog
+        open={!!confirm}
+        title="Jadwalkan posting kebutuhan?"
+        confirmLabel="Ya, jadwalkan"
+        cancelLabel="Ubah dulu"
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          if (confirm) addPlan(confirm);
+          setConfirm(null);
           onClose();
         }}
       >
-        <Field label="Butuh apa?">
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Laundry 5 kg, pindahan kos, servis laptop…" autoFocus />
-        </Field>
-        <div className="chips-wrap" role="group" aria-label="Kategori">
-          {CATEGORIES.map((c) => (
-            <button type="button" key={c.code} className="chip chip-sm" aria-pressed={category === c.code} onClick={() => setCategory(category === c.code ? null : c.code)}>
-              <CatIcon code={c.code} size={14} /> {c.label}
-            </button>
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Tanggal">
-            <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} required />
-          </Field>
-          <Field label="Jam">
-            <input type="time" className="field" value={time} onChange={(e) => setTime(e.target.value)} />
-          </Field>
-        </div>
-        <Field label="Budget (Rp, opsional)">
-          <input className="field tabular" inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value.replace(/\D/g, ""))} placeholder="50000" />
-        </Field>
-        <Field label="Catatan (opsional)">
-          <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Detail barang, lokasi, preferensi" />
-        </Field>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={weekly} onChange={(e) => setWeekly(e.target.checked)} className="h-4 w-4 accent-[var(--brand)]" />
-          Ulangi setiap minggu
-        </label>
-        <button className="cta" disabled={!title.trim()}>
-          <CalendarPlus size={18} /> Simpan rencana
-        </button>
-      </form>
-    </Sheet>
+        {confirm && (
+          <>
+            <p>Kebutuhan ini akan otomatis diposting ke penyedia di sekitar {areaLabel(area)} pada waktunya, lalu penawaran masuk ke Chat.</p>
+            <dl className="plan-sum mt-3">
+              <dt>Judul</dt>
+              <dd>{confirm.title}</dd>
+              <dt>Jenis</dt>
+              <dd>{confirm.category === "lainnya" ? `Jasa lainnya: ${confirm.desc}` : catLabel(confirm.category ?? "")}</dd>
+              <dt>Diposting</dt>
+              <dd>{whenText(confirm)}</dd>
+              {confirm.budget != null && (
+                <>
+                  <dt>Budget</dt>
+                  <dd>{rupiah(confirm.budget)}</dd>
+                </>
+              )}
+            </dl>
+          </>
+        )}
+      </ConfirmDialog>
+    </>
   );
 }
 
 function RequesterAgenda() {
-  const { plans, convs, allServices, togglePlan, removePlan } = useStore();
+  const { plans, convs, allServices, postPlan, removePlan, area } = useStore();
+  const [ask, setAsk] = useState<{ kind: "post" | "delete"; plan: Plan } | null>(null);
   const [now] = useState(() => Date.now());
   const days = useMemo(() => weekFrom(now), [now]);
   const [sel, setSel] = useState(days[0]);
@@ -147,7 +261,7 @@ function RequesterAgenda() {
   }, [events]);
   const today = events.filter((e) => startOfDay(e.at) === sel).sort((a, b) => a.at - b.at);
   const week = events.filter((e) => e.at >= days[0] && e.at < days[6] + 86400000);
-  const budget = week.filter((e) => e.kind === "plan" && !e.plan?.done).reduce((a, e) => a + (e.price ?? 0), 0);
+  const budget = week.filter((e) => e.kind === "plan" && e.plan && planStatus(e.plan) === "scheduled").reduce((a, e) => a + (e.price ?? 0), 0);
   const booked = week.filter((e) => e.kind === "job").length;
 
   return (
@@ -155,10 +269,10 @@ function RequesterAgenda() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="h1">Rencana</h1>
-          <p>Catat kebutuhan minggu ini, lalu cari penyedianya saat waktunya dekat.</p>
+          <p>Jadwalkan kebutuhanmu. Pada waktunya, Oper memposting ke penyedia sekitar dan penawaran masuk ke Chat.</p>
         </div>
-        <button className="cta cta-sm" onClick={() => setSheet({ seed: null })}>
-          <CalendarPlus size={16} /> Tambah rencana
+        <button className="sq-btn sq-primary" onClick={() => setSheet({ seed: null })}>
+          <CalendarPlus size={16} /> Jadwalkan kebutuhan
         </button>
       </div>
 
@@ -191,22 +305,23 @@ function RequesterAgenda() {
                 e={e}
                 actions={
                   e.plan && (
-                    <div className="flex flex-wrap gap-2 mt-3">
-                      {!e.plan.done && (
-                        <>
-                          <Link className="btn btn-sm" href={e.plan.category ? `/search?cat=${e.plan.category}` : `/search?q=${encodeURIComponent(e.plan.title)}`}>
-                            <Search size={14} /> Cari penyedia
-                          </Link>
-                          <Link className="btn btn-sm" href={`/need/new?text=${encodeURIComponent([e.plan.title, e.plan.note, new Date(e.at).toLocaleDateString("id-ID", { weekday: "long" }) + " " + hm(e.at), e.plan.budget ? `budget ${e.plan.budget / 1000}rb` : null].filter(Boolean).join(", "))}`}>
-                            <Megaphone size={14} /> Posting kebutuhan
-                          </Link>
-                        </>
+                    <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                      {planStatus(e.plan) === "posted" ? (
+                        <Link className="sq-btn mr-auto" href="/chat">
+                          <Megaphone size={14} /> Lihat penawaran
+                        </Link>
+                      ) : (
+                        <span className="mr-auto text-[12.5px] muted">
+                          {e.plan.postedAt ? "Diposting minggu lalu · " : ""}Otomatis {hm(planDue(e.plan))}
+                        </span>
                       )}
-                      <button className="btn btn-sm" onClick={() => togglePlan(e.plan!.id)}>
-                        <Check size={14} /> {e.plan.done ? "Batal beres" : "Tandai beres"}
-                      </button>
-                      <button className="btn btn-sm btn-ghost" onClick={() => removePlan(e.plan!.id)} aria-label={`Hapus rencana ${e.plan.title}`}>
-                        <Trash2 size={14} />
+                      {planStatus(e.plan) === "scheduled" && (
+                        <button className="sq-btn" onClick={() => setAsk({ kind: "post", plan: e.plan! })}>
+                          <Send size={14} /> Posting sekarang
+                        </button>
+                      )}
+                      <button className="sq-btn sq-icon sq-del" onClick={() => setAsk({ kind: "delete", plan: e.plan! })} aria-label={`Hapus rencana ${e.plan.title}`}>
+                        <Trash2 size={15} />
                       </button>
                     </div>
                   )
@@ -235,6 +350,29 @@ function RequesterAgenda() {
       </section>
 
       <PlanSheet open={!!sheet} onClose={() => setSheet(null)} seed={sheet?.seed ?? null} defaultDate={dayKey(sel)} />
+      <ConfirmDialog
+        open={!!ask}
+        title={ask?.kind === "delete" ? "Hapus rencana ini?" : "Posting kebutuhan sekarang?"}
+        confirmLabel={ask?.kind === "delete" ? "Hapus" : "Posting sekarang"}
+        tone={ask?.kind === "delete" ? "danger" : "brand"}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => {
+          if (ask?.kind === "delete") removePlan(ask.plan.id);
+          else if (ask) postPlan(ask.plan.id, true);
+          setAsk(null);
+        }}
+      >
+        {ask?.kind === "delete" ? (
+          <p>
+            <b>{ask.plan.title}</b> {planStatus(ask.plan) === "scheduled" ? "tidak akan diposting. " : ""}Postingan yang sudah terkirim tetap ada di Sekitar.
+          </p>
+        ) : ask ? (
+          <p>
+            <b>{ask.plan.title}</b> langsung diposting ke penyedia di sekitar {areaLabel(area)}.{" "}
+            {ask.plan.weekly ? "Jadwal mingguannya tetap berjalan mulai minggu depan." : "Jadwal otomatisnya tidak dipakai lagi."}
+          </p>
+        ) : null}
+      </ConfirmDialog>
     </>
   );
 }
@@ -247,36 +385,258 @@ const LOG_ICON: Record<LogRow["kind"], React.ReactNode> = {
   review: <Star size={14} />,
 };
 
+const DURATIONS = [15, 30, 60, 120, 240, 480, 720];
+const KMS = [1, 2, 3, 5, 10];
+type RunInput = { category: CategoryCode | null; desc: string; now: boolean; date: string; time: string; durationMin: number; maxKm: number; minBudget: string; weekly: boolean };
+type RunErrors = Partial<Record<"category" | "desc" | "date" | "budget", string>>;
+const runStart = (f: RunInput) => (f.now ? Date.now() : new Date(`${f.date}T${f.time || "00:00"}`).getTime());
+
+function validateRun(f: RunInput, now: number): RunErrors {
+  const e: RunErrors = {};
+  if (!f.category) e.category = "Pilih jenis pekerjaan.";
+  if (f.category === "lainnya") {
+    const d = f.desc.trim();
+    if (d.length < 10) e.desc = "Jelaskan pekerjaannya minimal 10 huruf supaya agen tahu yang dicari.";
+    else if (d.length > 200) e.desc = "Deskripsi maksimal 200 huruf.";
+    else if (BANNED.test(d)) e.desc = "Jasa ini tidak diizinkan di Oper.";
+    else if (hasContact(d)) e.desc = "Jangan cantumkan nomor HP, email, atau akun medsos.";
+  }
+  if (!f.now) {
+    const t = runStart(f);
+    if (!f.date || Number.isNaN(t)) e.date = "Pilih tanggal dan jam mulai.";
+    else if (t < now - 120000) e.date = "Jam mulai sudah lewat. Pilih jam berikutnya, atau centang Mulai sekarang.";
+    else if (t > now + MAX_AHEAD_DAYS * 86400000) e.date = `Jadwal maksimal ${MAX_AHEAD_DAYS} hari ke depan.`;
+  }
+  if (f.minBudget && Number(f.minBudget) < 5000) e.budget = "Budget minimal Rp5.000, atau kosongkan.";
+  return e;
+}
+
+/** Form jadwal agen pencari kerja: pekerjaan apa, mulai kapan, berapa lama mencari. */
+function RunSheet({ open, onClose, defaultDate, startNow = false, onCreate }: { open: boolean; onClose: () => void; defaultDate: string; startNow?: boolean; onCreate: (b: { category: CategoryCode; desc: string | null; startAt: number; durationMin: number; weekly: boolean; maxKm: number; minBudget: number | null }) => Promise<string | null> }) {
+  const { myProviderServices, toast } = useStore();
+  const blank = (): RunInput => {
+    const t = new Date(Date.now() + 5 * 60000);
+    t.setMinutes(Math.ceil(t.getMinutes() / 5) * 5, 0, 0);
+    return { category: (myProviderServices[0]?.category as CategoryCode) ?? null, desc: "", now: startNow, date: defaultDate, time: `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`, durationMin: 60, maxKm: 5, minBudget: "", weekly: false };
+  };
+  const [f, setF] = useState<RunInput>(blank);
+  const [tried, setTried] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [now, setNow] = useState(0);
+  const [err, setErr] = useState<string | null>(null);
+  const [key, setKey] = useState<string | null>(null);
+  // Isi ulang form setiap kali sheet dibuka (tanpa efek).
+  const k = open ? `${defaultDate}|${startNow}` : null;
+  if (k !== key) {
+    setKey(k);
+    if (open) {
+      setF(blank());
+      setTried(false);
+      setConfirm(false);
+      setErr(null);
+    }
+  }
+  const errs = tried ? validateRun(f, now) : {};
+  const bad = (x: keyof RunErrors) => (errs[x] ? "is-err" : "");
+  const mine = new Set(myProviderServices.map((x) => x.category));
+  const cats = [...CATEGORIES].sort((a, b) => Number(mine.has(b.code)) - Number(mine.has(a.code)));
+  const start = runStart(f);
+  const startText = f.now ? "Sekarang" : Number.isNaN(start) ? "–" : `${new Date(start).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" })}, ${hm(start)}`;
+
+  return (
+    <>
+      <Sheet open={open && !confirm} onClose={onClose} label="Jadwalkan agen" title={<b className="sheet-title">Jadwalkan agen pencari kerja</b>}>
+        <form
+          className="sheet-body grid gap-3"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            const t = Date.now();
+            setNow(t);
+            setTried(true);
+            if (Object.keys(validateRun(f, t)).length) return;
+            setErr(null);
+            setConfirm(true);
+          }}
+        >
+          <p className="text-sm muted">Mulai di jam yang kamu pilih, agen memeriksa broadcast kebutuhan dari peminta di sekitarmu selama durasinya. Yang cocok masuk ke inbox untuk kamu terima atau lewati.</p>
+          <div>
+            <span className="field-label">Jenis pekerjaan</span>
+            <div className="chips-wrap" role="group" aria-label="Jenis pekerjaan">
+              {cats.map((c) => (
+                <button type="button" key={c.code} className="chip chip-sm" aria-pressed={f.category === c.code} onClick={() => setF({ ...f, category: c.code as CategoryCode })}>
+                  <CatIcon code={c.code} size={14} /> {c.label}
+                </button>
+              ))}
+            </div>
+            <Err m={errs.category} />
+          </div>
+          {f.category === "lainnya" && (
+            <Field label="Jelaskan pekerjaan yang dicari">
+              <textarea className={`field min-h-20 resize-none py-2.5 ${bad("desc")}`} rows={3} maxLength={200} value={f.desc} onChange={(e) => setF({ ...f, desc: e.target.value })} placeholder="mis. foto wisuda, dokumentasi acara kampus, edit video pendek" />
+              <span className="flex justify-between gap-3">
+                <Err m={errs.desc} />
+                <span className="ml-auto mt-1 text-[12px] muted tabular-nums">{f.desc.length}/200</span>
+              </span>
+            </Field>
+          )}
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={f.now} onChange={(e) => setF({ ...f, now: e.target.checked })} className="h-4 w-4 accent-[var(--brand)]" />
+            Mulai sekarang
+          </label>
+          {!f.now && (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Tanggal mulai">
+                <input type="date" className={`field ${bad("date")}`} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />
+              </Field>
+              <Field label="Jam mulai">
+                <input type="time" className={`field ${bad("date")}`} value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} />
+              </Field>
+            </div>
+          )}
+          <Err m={errs.date} />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <span className="field-label">Lama agen mencari</span>
+              <Select<number> label="Lama agen mencari" value={f.durationMin} onChange={(v) => setF({ ...f, durationMin: v })} options={DURATIONS.map((m) => ({ value: m, label: durText(m) }))} />
+            </div>
+            <div>
+              <span className="field-label">Jarak maksimal</span>
+              <Select<number> label="Jarak maksimal" value={f.maxKm} onChange={(v) => setF({ ...f, maxKm: v })} options={KMS.map((km) => ({ value: km, label: `${km} km` }))} />
+            </div>
+          </div>
+          <Field label="Budget minimal peminta (Rp, opsional)">
+            <input className={`field tabular ${bad("budget")}`} inputMode="numeric" value={f.minBudget} onChange={(e) => setF({ ...f, minBudget: e.target.value.replace(/\D/g, "").slice(0, 8) })} placeholder="mis. 50000" />
+            <Err m={errs.budget} />
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={f.weekly} onChange={(e) => setF({ ...f, weekly: e.target.checked })} className="h-4 w-4 accent-[var(--brand)]" />
+            Ulangi setiap minggu di jam yang sama
+          </label>
+          <button className="sq-btn sq-primary w-full !min-h-12 !text-[15px]">
+            <Bot size={18} /> Jadwalkan agen
+          </button>
+        </form>
+      </Sheet>
+      <ConfirmDialog
+        open={confirm}
+        title="Jadwalkan agen pencari kerja?"
+        confirmLabel="Ya, jadwalkan"
+        cancelLabel="Ubah dulu"
+        onCancel={() => setConfirm(false)}
+        onConfirm={async () => {
+          const e = await onCreate({ category: f.category!, desc: f.category === "lainnya" ? f.desc.trim() : null, startAt: f.now ? Date.now() : start, durationMin: f.durationMin, weekly: f.weekly, maxKm: f.maxKm, minBudget: f.minBudget ? Number(f.minBudget) : null });
+          if (e) return setErr(e);
+          toast(f.now ? "Agen mulai mencari sekarang" : "Jadwal agen disimpan");
+          setConfirm(false);
+          onClose();
+        }}
+      >
+        <p>Agen akan mencari broadcast kebutuhan yang cocok, lalu memasukkannya ke inbox-mu. Kamu tetap yang memutuskan.</p>
+        <dl className="plan-sum mt-3">
+          <dt>Pekerjaan</dt>
+          <dd>{f.category === "lainnya" ? `Jasa lainnya: ${f.desc.trim()}` : catLabel(f.category ?? "")}</dd>
+          <dt>Mulai</dt>
+          <dd>
+            {startText}
+            {f.weekly ? " (tiap minggu)" : ""}
+          </dd>
+          <dt>Lama mencari</dt>
+          <dd>{durText(f.durationMin)}</dd>
+          <dt>Jarak</dt>
+          <dd>maks {f.maxKm} km</dd>
+          {f.minBudget && (
+            <>
+              <dt>Budget min</dt>
+              <dd>{rupiah(Number(f.minBudget))}</dd>
+            </>
+          )}
+        </dl>
+        {err && <p className="field-err mt-2">{err}</p>}
+      </ConfirmDialog>
+    </>
+  );
+}
+
+/** Kemunculan sesi agen di rentang waktu (mingguan berulang). */
+function runOccurrences(r: AgentRun, from: number, to: number) {
+  const out: number[] = [];
+  if (!r.weekly) return r.startAt >= from && r.startAt < to ? [r.startAt] : [];
+  for (let t = r.startAt; t < to; t += 7 * 86400000) if (t >= from) out.push(t);
+  return out;
+}
+
+const RUN_STATE: Record<RunState, string> = { scheduled: "Terjadwal", running: "Sedang mencari", done: "Selesai" };
+
 function ProviderAgenda() {
-  const { convs, allServices, myProviderServices, reviews, persona } = useStore();
-  const [now] = useState(() => Date.now());
+  const { convs, allServices, reviews, persona, myProviderServices } = useStore();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const iv = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(iv);
+  }, []);
   const days = useMemo(() => weekFrom(now), [now]);
-  const [sel, setSel] = useState(days[0]);
-  const [tab, setTab] = useState<"tasks" | "schedule" | "log">("tasks");
+  const [sel, setSel] = useState(() => startOfDay(Date.now()));
+  const inbox = useAgentInbox();
+  const runs = useMemo(() => inbox.data?.runs ?? [], [inbox.data]);
+  const [tab, setTab] = useState<"tasks" | "log">("tasks");
+  const incoming = (inbox.data?.items.length ?? 0) + usePendingOrders().length;
+  // /agenda?new=now|later (tombol "Agen pencari kerja" di sidebar) langsung membuka form.
+  const router = useRouter();
+  const newParam = useSearchParams().get("new");
+  const [sheet, setSheet] = useState(false);
+  const [startNow, setStartNow] = useState(false);
+  const [seenParam, setSeenParam] = useState<string | null>(null);
+  if (newParam !== seenParam) {
+    setSeenParam(newParam);
+    if (newParam) {
+      setStartNow(newParam === "now");
+      setSheet(true);
+    }
+  }
+  const openSheet = (nowMode: boolean) => (setStartNow(nowMode), setSheet(true));
+  const closeSheet = () => {
+    setSheet(false);
+    if (newParam) router.replace("/agenda", { scroll: false });
+  };
+  const [ask, setAsk] = useState<{ kind: "start" | "delete"; run: AgentRun } | null>(null);
 
   const tasks = useMemo(() => providerTasks(convs, allServices), [convs, allServices]);
-  const events = useMemo(() => [...jobEvents(convs, allServices), ...simBookings(now, persona.providerId)], [convs, allServices, now, persona.providerId]);
+  const events = useMemo(() => jobEvents(convs, allServices), [convs, allServices]);
+  const weekEnd = days[6] + 86400000;
+  const runSlots = useMemo(() => runs.flatMap((r) => runOccurrences(r, days[0], weekEnd).map((at) => ({ r, at }))), [runs, days, weekEnd]);
   const dots = useMemo(() => {
     const m = new Map<number, number>();
-    for (const e of events) m.set(startOfDay(e.at), (m.get(startOfDay(e.at)) ?? 0) + 1);
+    for (const at of [...events.map((e) => e.at), ...runSlots.map((x) => x.at)]) m.set(startOfDay(at), (m.get(startOfDay(at)) ?? 0) + 1);
     return m;
-  }, [events]);
+  }, [events, runSlots]);
   const mine = reviews.filter((r) => r.providerId === persona.providerId);
   const log = useMemo(() => activityLog(convs, allServices, mine), [convs, allServices, mine]);
   const monthStart = new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1).getTime();
   const doneJobs = convs.filter((c) => c.job && (c.job.status === "done" || c.job.confirmedAt) && (c.job.doneAt ?? 0) >= monthStart);
   const earned = doneJobs.reduce((a, c) => a + (acceptedQuote(c)?.price ?? 0), 0);
   const avg = mine.length ? mine.reduce((a, r) => a + r.stars, 0) / mine.length : null;
+  const found = (r: AgentRun) => inbox.data?.items.filter((x) => x.runTitle === r.title).length ?? 0;
 
-  const dow = new Date(sel).getDay();
-  const hours = myProviderServices.flatMap((s) => (s.schedule ?? []).filter((x) => x.dow === dow).map((x) => `${x.start.replace(":", ".")}–${x.end.replace(":", ".")}`));
-  const dayEvents = events.filter((e) => startOfDay(e.at) === sel).sort((a, b) => a.at - b.at);
+  const dayRuns = runSlots.filter((x) => startOfDay(x.at) === sel);
+  const dayEvents = events.filter((e) => startOfDay(e.at) === sel);
+  const dayItems = [...dayRuns.map((x) => ({ at: x.at, run: x.r, ev: null as Ev | null })), ...dayEvents.map((e) => ({ at: e.at, run: null as AgentRun | null, ev: e }))].sort((a, b) => a.at - b.at);
 
   return (
     <>
-      <div>
-        <h1 className="h1">Agenda kerja</h1>
-        <p>Yang perlu kamu kerjakan, jadwal minggu ini, dan catatan aktivitasmu.</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="h1">Agenda kerja</h1>
+          <p>Jadwalkan agen pencari kerja. Pada jamnya, agen memeriksa kebutuhan peminta di sekitarmu dan yang cocok masuk ke inbox.</p>
+        </div>
+        <div className="flex gap-2">
+          <button className="sq-btn" onClick={() => openSheet(true)}>
+            <Play size={15} /> Cari sekarang
+          </button>
+          <button className="sq-btn sq-primary" onClick={() => openSheet(false)}>
+            <CalendarPlus size={16} /> Jadwalkan agen
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2 mt-5">
@@ -294,11 +654,76 @@ function ProviderAgenda() {
         </div>
       </div>
 
-      <div className="seg mt-5" role="tablist" aria-label="Bagian agenda">
+      <div className="mt-5">
+        <WeekStrip days={days} sel={sel} onSel={setSel} dots={dots} />
+      </div>
+
+      <section className="mt-5" aria-label="Agenda hari terpilih">
+        <h2 className="section-title">{new Date(sel).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" })}</h2>
+        {dayItems.length ? (
+          <ul className="grid gap-3 mt-3">
+            {dayItems.map(({ at, run, ev }) => {
+              if (ev) return <EventCard key={ev.id} e={ev} />;
+              const r = run!;
+              const w = { start: at, end: at + r.durationMin * 60000 };
+              const st: RunState = now < w.start ? "scheduled" : now < w.end ? "running" : "done";
+              const n = found(r);
+              return (
+                <li key={`${r.id}-${at}`} className="slot">
+                  <span className="slot-time">{hm(at)}</span>
+                  <div className={`slot-card plan ${st === "done" ? "opacity-70" : ""}`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex items-start gap-2">
+                        <CatIcon code={r.category} size={16} />
+                        <div className="min-w-0">
+                          <p className="font-semibold leading-snug">{r.title}</p>
+                          <p className="text-sm muted mt-0.5">
+                            Mencari {durText(r.durationMin)} · maks {r.maxKm} km{r.minBudget ? ` · budget ≥ ${rupiah(r.minBudget)}` : ""}
+                            {r.weekly ? " · tiap minggu" : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <span className={`pill shrink-0 ${st === "running" ? "pill-brand" : ""}`}>{RUN_STATE[st]}</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+                      <span className="mr-auto text-[12.5px] muted">
+                        {st === "scheduled" ? `Mulai otomatis ${hm(w.start)}–${hm(w.end)}` : st === "running" ? `Mencari sampai ${hm(w.end)} · ${n} cocok di inbox` : `Selesai ${hm(w.end)}`}
+                      </span>
+                      {st !== "running" && (
+                        <button className="sq-btn" onClick={() => setAsk({ kind: "start", run: r })}>
+                          <Play size={14} /> {st === "done" ? "Mulai lagi" : "Mulai sekarang"}
+                        </button>
+                      )}
+                      {st === "running" && (
+                        <Link className="sq-btn" href="/inbox">
+                          <Bot size={14} /> Lihat inbox
+                        </Link>
+                      )}
+                      <button className="sq-btn sq-icon sq-del" onClick={() => setAsk({ kind: "delete", run: r })} aria-label={`Hapus jadwal ${r.title}`}>
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <div className="mt-3">
+            <Empty icon={<Bot size={22} />} title="Belum ada jadwal agen di hari ini">
+              <p className="muted mt-2 mb-4">Pilih pekerjaan yang dicari, jam mulai, dan berapa lama agen mencari.</p>
+              <button className="sq-btn sq-primary" onClick={() => openSheet(false)}>
+                <CalendarPlus size={16} /> Tambah jadwal pencarian kerja
+              </button>
+            </Empty>
+          </div>
+        )}
+      </section>
+
+      <div className="seg mt-6" role="tablist" aria-label="Bagian agenda">
         {(
           [
             ["tasks", `Tugas${tasks.filter((t) => t.tone === "act").length ? ` (${tasks.filter((t) => t.tone === "act").length})` : ""}`],
-            ["schedule", "Jadwal"],
             ["log", "Log"],
           ] as const
         ).map(([k, l]) => (
@@ -307,6 +732,19 @@ function ProviderAgenda() {
           </button>
         ))}
       </div>
+
+      {incoming > 0 && (
+        <Link href="/inbox" className="row-link card mt-4">
+          <span className="row-ico">
+            <Bot size={16} />
+          </span>
+          <span className="flex-1">
+            <span className="row-title">{incoming} menunggu di Inbox</span>
+            <span className="row-sub">Pesanan dan kebutuhan cocok dari agenmu</span>
+          </span>
+          <ChevronRight size={16} className="muted" />
+        </Link>
+      )}
 
       {tab === "tasks" && (
         <section className="mt-4" aria-label="Tugas">
@@ -327,40 +765,19 @@ function ProviderAgenda() {
             </ul>
           ) : (
             <Empty icon={<BadgeCheck size={22} />} title="Tidak ada tugas tertunda">
-              Cek <Link href="/feed" className="link">papan Sekitar</Link> untuk kebutuhan baru di areamu.
+              Cek <Link href="/inbox" className="link">Inbox</Link> untuk kebutuhan baru dari agenmu.
             </Empty>
           )}
-          <Link href="/feed" className="row-link card mt-3">
+          <Link href="/inbox" className="row-link card mt-3">
             <span className="row-ico">
               <Megaphone size={16} />
             </span>
             <span className="flex-1">
-              <span className="row-title">Cari pekerjaan baru di Sekitar</span>
-              <span className="row-sub">Kebutuhan warga yang cocok dengan kategori dan areamu</span>
+              <span className="row-title">Buka Inbox agen</span>
+              <span className="row-sub">Kebutuhan peminta yang cocok dengan jadwal agenmu</span>
             </span>
             <ChevronRight size={16} className="muted" />
           </Link>
-        </section>
-      )}
-
-      {tab === "schedule" && (
-        <section className="mt-4" aria-label="Jadwal">
-          <WeekStrip days={days} sel={sel} onSel={setSel} dots={dots} />
-          <p className="text-sm muted mt-4 flex items-center gap-2">
-            <Clock size={14} /> {hours.length ? `Jam buka: ${[...new Set(hours)].join(", ")}` : "Libur menurut jadwal layananmu"}
-          </p>
-          {dayEvents.length ? (
-            <ul className="grid gap-3 mt-3">
-              {dayEvents.map((e) => (
-                <EventCard key={e.id} e={e} />
-              ))}
-            </ul>
-          ) : (
-            <div className="mt-3">
-              <Empty icon={<ClipboardList size={22} />} title="Belum ada pekerjaan di hari ini" />
-            </div>
-          )}
-          <p className="footnote mt-4">Pekerjaan bertanda 🧪 adalah contoh. Pekerjaan nyata muncul otomatis setelah penawaranmu diterima di chat.</p>
         </section>
       )}
 
@@ -390,11 +807,46 @@ function ProviderAgenda() {
           )}
         </section>
       )}
+      <RunSheet open={sheet} onClose={closeSheet} startNow={startNow} defaultDate={dayKey(Math.max(sel, startOfDay(now)))} onCreate={inbox.createRun} />
+      <ConfirmDialog
+        open={!!ask}
+        title={ask?.kind === "delete" ? "Hapus jadwal agen ini?" : "Mulai agen sekarang?"}
+        confirmLabel={ask?.kind === "delete" ? "Hapus" : "Mulai sekarang"}
+        tone={ask?.kind === "delete" ? "danger" : "brand"}
+        onCancel={() => setAsk(null)}
+        onConfirm={async () => {
+          if (!ask) return;
+          const e = ask.kind === "delete" ? await inbox.deleteRun(ask.run.id) : await inbox.startRun(ask.run.id);
+          if (!e) setNow(Date.now());
+          setAsk(null);
+        }}
+      >
+        {ask?.kind === "delete" ? (
+          <p>
+            <b>{ask.run.title}</b> berhenti dan tidak dijalankan lagi. Kebutuhan yang sudah masuk inbox tetap ada.
+          </p>
+        ) : ask ? (
+          <p>
+            <b>{ask.run.title}</b> langsung memeriksa broadcast yang masih terbuka, lalu terus mencari selama {durText(ask.run.durationMin)}.
+            {ask.run.weekly ? " Jadwal mingguannya ikut bergeser ke jam ini." : ""}
+          </p>
+        ) : null}
+      </ConfirmDialog>
     </>
   );
 }
 
 export default function Agenda() {
   const { role } = useStore();
-  return <div className="page page-narrow page-head">{role === "provider" ? <ProviderAgenda /> : <RequesterAgenda />}</div>;
+  return (
+    <div className="page page-narrow page-head">
+      {role === "provider" ? (
+        <Suspense fallback={<div className="skeleton h-40" />}>
+          <ProviderAgenda />
+        </Suspense>
+      ) : (
+        <RequesterAgenda />
+      )}
+    </div>
+  );
 }

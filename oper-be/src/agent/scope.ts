@@ -48,7 +48,9 @@ export function checkScope(text: string): ScopeVerdict {
 export const MAX_OUTPUT = 1400;
 
 /** Potongan prompt sistem yang tidak boleh muncul di jawaban. */
-const LEAK = /(aturan ketat|<\/?(hasil|data|pesan)>|KNOWLEDGE_RULES|kamu adalah "agen cari"|system prompt|prompt sistem)/i;
+const LEAK = /(aturan ketat|KNOWLEDGE_RULES|kamu adalah "agen cari"|system prompt|prompt sistem)/i;
+/** Model kadang menyebut tag pembungkus data ("tidak ada di <hasil>"). Itu bukan bocoran: tulis sebagai kata biasa. */
+const TAG = /<\/?(hasil|data|pesan)>/gi;
 const URL = /\b(?:https?:\/\/|www\.)\S+|\b(?:wa\.me|t\.me|bit\.ly|s\.id|linktr\.ee|line\.me)\/\S*|\b[\w-]+\.(?:com|co\.id|id|net|org|io|ly|me)\/\S*/gi;
 const CONTACT = /(?:\+62|62|0)8\d{2}[\s.-]?\d{3,4}[\s.-]?\d{3,5}|[\w.+-]+@[\w-]+\.[\w.]+|(?<![\w])@[a-z0-9_.]{3,}/gi;
 
@@ -56,7 +58,7 @@ export type OutputCheck = { text: string; filtered: string[] };
 
 export function guardOutput(text: string, citable: number[]): OutputCheck {
   const filtered: string[] = [];
-  let out = text;
+  let out = text.replace(TAG, (_, w: string) => (w.toLowerCase() === "hasil" ? "hasil pencarian" : w.toLowerCase()));
   if (LEAK.test(out)) {
     return { text: "Maaf, aku tidak bisa menampilkan itu. Aku bisa bantu mencari jasa di sekitarmu, kamu sedang butuh apa?", filtered: ["prompt"] };
   }

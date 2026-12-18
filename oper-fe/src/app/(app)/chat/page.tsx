@@ -50,9 +50,9 @@ export default function ChatList() {
       ) : convs.length === 0 ? (
         <div className="mt-6">
           <Empty icon={<MessageCircle size={26} />} title="Belum ada percakapan">
-            <p className="muted text-base mt-2 mb-4">{role === "requester" ? "Buka profil jasa lalu tekan Chat, atau posting kebutuhan." : "Buka tab Sekitar lalu tekan Tawarkan bantuan."}</p>
-            <Link href={role === "requester" ? "/search" : "/feed"} className="btn">
-              {role === "requester" ? "Cari jasa" : "Buka Sekitar"}
+            <p className="muted text-base mt-2 mb-4">{role === "requester" ? "Buka profil jasa lalu tekan Chat, atau posting kebutuhan." : "Terima kebutuhan dari Inbox agen, chat dengan peminta muncul di sini."}</p>
+            <Link href={role === "requester" ? "/search" : "/inbox"} className="btn">
+              {role === "requester" ? "Cari jasa" : "Buka Inbox"}
             </Link>
           </Empty>
         </div>

@@ -1,6 +1,6 @@
 import { BANNED, areaShort, catLabel, isOpenAt, kmText, rupiah, scheduleText } from "../domain";
 import { KNOWLEDGE_RULES, serviceKnowledge } from "./knowledge";
-import { ai, aiEnabled } from "./llm";
+import { ai, aiEnabled, effortFor, withModels } from "./llm";
 import type { ModelId } from "./models";
 import type { Source } from "./rules";
 export const FINDER_SYSTEM = `Kamu adalah "Agen Cari" di Oper, aplikasi untuk menemukan jasa sehari-hari di sekitar kampus dan permukiman sekitarnya (laundry, angkut/pindahan, jastip, tebengan, servis HP/laptop, tukang, les, print & jilid, jahit, bersih-bersih).
@@ -173,22 +173,23 @@ export async function* finderStream(message: string, history: { role: "user" | "
   }
   const prof = profileText(profile);
   const data = `Lokasi pengguna: ${place}.${prof ? `\n${prof}` : ""}\n<hasil>\n${sources.map(describe).join("\n")}\n</hasil>`;
-  const stream = await ai().chat.completions.create(
+  // Mulai stream; bila model utama sibuk/timeout sebelum menjawab, coba model Gemini cadangan.
+  const stream = await withModels(model, 20_000, (m, signal) => ai().chat.completions.create(
     {
-      model,
+      model: m,
       temperature: 0.2,
+      ...effortFor(m),
       max_tokens: 450,
       stream: true,
+      // Gemini (endpoint kompatibel OpenAI) hanya membaca pesan system pertama: data + pengingat digabung di sana.
       messages: [
-        { role: "system", content: FINDER_SYSTEM },
+        { role: "system", content: `${FINDER_SYSTEM}\n\n${data}\n\nIngat: hanya data di <hasil>, wajib kutipan [n] sesuai nomor pin, jarak ditulis 'sekitar', jangan mengarang angka.` },
         ...history.slice(-6),
-        { role: "system", content: data },
         { role: "user", content: message },
-        { role: "system", content: "Ingat: hanya data di <hasil>, wajib kutipan [n] sesuai nomor pin, jarak ditulis 'sekitar', jangan mengarang angka." },
       ],
     },
-    { signal: AbortSignal.timeout(20_000) },
-  );
+    { signal },
+  ));
   for await (const chunk of stream) {
     const t = chunk.choices[0]?.delta?.content;
     if (t) yield t;

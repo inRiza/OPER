@@ -2,11 +2,14 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { ClipboardList, Megaphone } from "lucide-react";
+import Link from "next/link";
+import { Bot, ClipboardList, Megaphone } from "lucide-react";
 import { AREAS, CATEGORIES, type AreaCode, type CategoryCode } from "@oper/be/domain";
 import { parseNeed, type NeedCard } from "@oper/be/agent/parse";
 import { NeedCardView } from "@/components/NeedCard";
-import { BackLink, EngineChip, Field } from "@/components/ui";
+import { Select } from "@/components/Select";
+import { CatIcon } from "@/components/icons";
+import { BackLink, Empty, EngineChip, Field } from "@/components/ui";
 import { useStore } from "@/lib/store";
 
 const EXAMPLES = ["butuh angkut lemari sabtu pagi sekeloa ke cisitu, fee 100rb", "cari yang bisa pasang gorden 2 jendela besok sore di dago, budget 80rb", "titip beli martabak jatinangor dibawa jumat jam 5"];
@@ -80,23 +83,15 @@ function NewNeed() {
               <input className="field" value={card.text} onChange={(e) => upd("text", e.target.value)} />
             </Field>
             <Field label="Kategori">
-              <select className="field" value={card.category ?? ""} onChange={(e) => upd("category", (e.target.value || null) as CategoryCode | null)}>
-                <option value="">Lainnya</option>
-                {CATEGORIES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+              <Select<CategoryCode | null>
+                label="Kategori"
+                value={card.category}
+                onChange={(v) => upd("category", v)}
+                options={[{ value: null, label: "Belum ditentukan" }, ...CATEGORIES.map((c) => ({ value: c.code as CategoryCode, label: c.label, icon: <CatIcon code={c.code} size={15} /> }))]}
+              />
             </Field>
             <Field label="Area">
-              <select className="field" value={card.areas[0] ?? area} onChange={(e) => upd("areas", [e.target.value as AreaCode])}>
-                {AREAS.map((a) => (
-                  <option key={a.code} value={a.code}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
+              <Select<AreaCode> label="Area" value={card.areas[0] ?? area} onChange={(v) => upd("areas", [v])} options={AREAS.map((a) => ({ value: a.code as AreaCode, label: a.label }))} />
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Kapan">
@@ -114,7 +109,7 @@ function NewNeed() {
               onClick={() => {
                 postNeed(card);
                 toast("Kebutuhan terbit di Sekitar");
-                router.push("/feed");
+                router.push("/chat");
               }}
             >
               <Megaphone size={18} />
@@ -129,6 +124,18 @@ function NewNeed() {
 }
 
 export default function Page() {
+  const { role } = useStore();
+  if (role === "provider")
+    return (
+      <div className="page page-narrow page-head">
+        <Empty icon={<Bot size={24} />} title="Posting kebutuhan khusus peminta jasa">
+          <p className="muted mt-2 mb-4">Sebagai penyedia, biarkan agen pencari kerja yang mencarikan kebutuhan peminta untukmu.</p>
+          <Link href="/agenda?new=later" className="btn">
+            Jadwalkan agen pencari kerja
+          </Link>
+        </Empty>
+      </div>
+    );
   return (
     <Suspense fallback={<div className="skeleton h-40 mt-6" />}>
       <NewNeed />
