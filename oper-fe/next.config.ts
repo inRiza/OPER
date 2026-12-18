@@ -11,8 +11,8 @@ const nextConfig: NextConfig = {
   // supaya paket workspace (@oper/be) ikut terbawa.
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, ".."),
-  // Driver database dan SDK server dipakai apa adanya di Node (PGlite memuat berkas WASM)
-  serverExternalPackages: ["@electric-sql/pglite", "postgres", "@google-cloud/firestore"],
+  // Driver database dan SDK server dipakai apa adanya di Node
+  serverExternalPackages: ["postgres"],
   async rewrites() {
     return apiUrl ? { beforeFiles: [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }], afterFiles: [], fallback: [] } : [];
   },
