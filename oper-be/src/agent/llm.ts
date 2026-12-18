@@ -33,7 +33,10 @@ export async function jsonCall<T>(system: string, user: string, timeoutMs: numbe
     );
     const txt = res.choices[0]?.message?.content;
     return txt ? (JSON.parse(txt) as T) : null;
-  } catch {
+  } catch (e) {
+    // Gagal (kuota habis, kunci salah, timeout): agen jatuh ke mesin aturan. Dicatat supaya tidak diam-diam.
+    const err = e as { status?: number; message?: string };
+    console.warn(`[ai] ${model} gagal${err.status ? ` (${err.status})` : ""}: ${String(err.message ?? e).slice(0, 160)}`);
     return null;
   }
 }

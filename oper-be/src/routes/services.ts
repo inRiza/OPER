@@ -10,7 +10,8 @@ import { registerProviders, type ExtraFee, type Service } from "../seed";
 import { sessionUser } from "../server/auth";
 import { InputError, loadCatalog, loadService, parseServiceInput, saveService } from "../server/catalog";
 import { db } from "../server/db";
-import { body, requireUser, type AuthEnv } from "./mw";
+import { guardOutput } from "../agent/scope";
+import { body, rateLimit, requireUser, type AuthEnv } from "./mw";
 
 const isCategory = (v: unknown): v is CategoryCode => CATEGORIES.some((c) => c.code === v);
 const inputError = (e: unknown) => (e instanceof InputError ? { error: e.message, field: e.field } : null);
@@ -25,6 +26,8 @@ async function ownerOf(id: string, providerId: string | null) {
 
 /** /api/services: katalog, terbitkan/ubah/jeda/hapus, dan bantuan pendaftaran (draf, FAQ, uji agen). */
 export const services = new Hono<AuthEnv>()
+  .use("/draft", rateLimit("parse", 30, 500))
+  .use("/preview", rateLimit("chat", 20, 300))
   /** Katalog publik: semua layanan aktif + layanan milik pengguna yang sedang dijeda. */
   .get("/", async (c) => {
     const me = await sessionUser(c.req.raw).catch(() => null);
@@ -77,7 +80,7 @@ export const services = new Hono<AuthEnv>()
         text = "";
       }
       const fin = guard(text || "Agen belum bisa menjawab sekarang.", [source]);
-      answers.push({ q: item.q, a: fin.text, field: item.field ?? null, fieldLabel: item.field ? FIELD_LABEL[item.field] : null, missing: item.field ? !hasField(svc, item.field) : false });
+      answers.push({ q: item.q, a: guardOutput(fin.text, [1]).text, field: item.field ?? null, fieldLabel: item.field ? FIELD_LABEL[item.field] : null, missing: item.field ? !hasField(svc, item.field) : false });
     }
     return c.json({ answers, completeness: completeness(svc), mode: aiEnabled(model) ? "ai" : "rules" });
   })
