@@ -6,7 +6,7 @@ import type { Db, Query } from "./db";
 
 /* ---------- Baris DB → objek domain ---------- */
 
-type ProviderRow = { id: string; user_id: string | null; name: string; base_area: string | null; areas: AreaCode[]; reply_min: number | null; is_open: boolean; verified_by_team: boolean; completed: number; recommend_yes: number; recommend_total: number; is_seed: boolean; created_at: Date | string };
+type ProviderRow = { id: string; user_id: string | null; name: string; base_area: string | null; areas: AreaCode[]; reply_min: number | null; lat?: number | null; lng?: number | null; is_open: boolean; verified_by_team: boolean; completed: number; recommend_yes: number; recommend_total: number; is_seed: boolean; created_at: Date | string };
 type ServiceRow = { id: string; provider_id: string; category: CategoryCode; title: string; description: string; areas: AreaCode[]; route_from: AreaCode | null; route_to: AreaCode | null; schedule: Slot[] | null; pickup: "yes" | "no" | "depends" | null; pickup_areas: AreaCode[]; terms: string | null; min_order: string | null; extra_fees: ExtraFee[] | null; not_served: string[]; payment_methods: string[]; aliases: string[]; faq: { q: string; a: string }[]; status: "active" | "paused"; created_at: Date | string; updated_at: Date | string };
 type PackageRow = { service_id: string; name: string; price_min: number | null; price_max: number | null; unit: string | null; note: string | null; includes: string[]; lead_time: string | null };
 
@@ -15,7 +15,7 @@ const ms = (d: Date | string) => new Date(d).getTime();
 
 export function toProvider(r: ProviderRow): Provider {
   const d = new Date(r.created_at);
-  return { id: r.id, name: r.name, verified: r.verified_by_team, completed: r.completed, recommendYes: r.recommend_yes, recommendTotal: r.recommend_total, replyMin: r.reply_min, joined: `${MONTH[d.getMonth()]} ${d.getFullYear()}`, baseArea: (r.base_area as AreaCode) ?? null, isSeed: r.is_seed };
+  return { id: r.id, name: r.name, verified: r.verified_by_team, completed: r.completed, recommendYes: r.recommend_yes, recommendTotal: r.recommend_total, replyMin: r.reply_min, joined: `${MONTH[d.getMonth()]} ${d.getFullYear()}`, baseArea: (r.base_area as AreaCode) ?? null, isSeed: r.is_seed, loc: r.lat != null && r.lng != null ? { lat: r.lat, lng: r.lng } : null };
 }
 
 export function toService(r: ServiceRow, pkgs: PackageRow[]): Service {
@@ -52,14 +52,17 @@ export async function loadCatalog(q: Query, viewerProviderId: string | null) {
   const pkgs = await q<PackageRow>(`SELECT * FROM packages ORDER BY service_id, pos`);
   const by = new Map<string, PackageRow[]>();
   for (const p of pkgs) by.set(p.service_id, [...(by.get(p.service_id) ?? []), p]);
-  return { providers: providers.map(toProvider), services: rows.map((r) => toService(r, by.get(r.id) ?? [])) };
+  const ps = providers.map(toProvider);
+  const locOf = new Map(ps.map((p) => [p.id, p.loc ?? null]));
+  return { providers: ps, services: rows.map((r) => ({ ...toService(r, by.get(r.id) ?? []), loc: locOf.get(r.provider_id) ?? null })) };
 }
 
 export async function loadService(q: Query, id: string) {
   const [r] = await q<ServiceRow>(`SELECT * FROM services WHERE id = $1`, [id]);
   if (!r) return null;
   const pkgs = await q<PackageRow>(`SELECT * FROM packages WHERE service_id = $1 ORDER BY pos`, [id]);
-  return toService(r, pkgs);
+  const [p] = await q<{ lat: number | null; lng: number | null }>(`SELECT lat, lng FROM providers WHERE id = $1`, [r.provider_id]);
+  return { ...toService(r, pkgs), loc: p && p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null };
 }
 
 /* ---------- Validasi isian ---------- */

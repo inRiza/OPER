@@ -28,6 +28,7 @@ const NEEDS: Record<CategoryCode, MissingKey[]> = {
   les: ["when"],
   print: ["qty", "when"],
   jahit: ["qty", "when"],
+  lainnya: ["when"],
 };
 
 const QTY_HINT: Partial<Record<CategoryCode, { q: string; opts: string[] }>> = {

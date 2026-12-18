@@ -13,7 +13,7 @@ const fail = (e: unknown) => (e instanceof InputError ? { error: e.message, fiel
 export const auth = new Hono<AuthEnv>()
   /**
    * Daftar dengan peran lebih dulu:
-   * - peminta: { role: "requester", needs: { area, interests[], pickupPref } }
+   * - peminta: { role: "requester", needs: { loc: {lat,lng} | area, interests[], pickupPref } }
    * - penyedia: { role: "provider", provider: { name, baseArea, areas[], replyMin, consent } }
    * Akun dan profil dibuat dalam satu transaksi; semua isian divalidasi sebelum ada yang disimpan.
    */
@@ -35,7 +35,9 @@ export const auth = new Hono<AuthEnv>()
       const id = `u-${randomUUID().slice(0, 12)}`;
       const area = needs?.area ?? prov!.baseArea;
       await d.tx(async (q) => {
-        await q(`INSERT INTO users (id, name, email, password_hash, role, area, interests, pickup_pref) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`, [
+        // Lokasi akun: titik peminta, atau titik usaha penyedia (dipakai untuk jarak dari akun ini).
+        const loc = needs?.loc ?? prov?.loc ?? null;
+        await q(`INSERT INTO users (id, name, email, password_hash, role, area, interests, pickup_pref, lat, lng, needs_note) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)`, [
           id,
           name,
           email,
@@ -44,6 +46,9 @@ export const auth = new Hono<AuthEnv>()
           area,
           JSON.stringify(needs?.interests ?? []),
           needs?.pickupPref ?? null,
+          loc?.lat ?? null,
+          loc?.lng ?? null,
+          needs?.note ?? null,
         ]);
         if (prov) await saveProvider(q, id, null, prov);
       });
@@ -68,9 +73,10 @@ export const auth = new Hono<AuthEnv>()
   /** Ubah profil kebutuhan (area, kebutuhan yang sering, suka dijemput). */
   .patch("/me", requireUser, async (c) => {
     try {
-      const n = parseNeeds({ area: c.var.user.area, interests: c.var.user.interests, pickupPref: c.var.user.pickupPref, ...(await body<Record<string, unknown>>(c)) });
+      const me = c.var.user;
+      const n = parseNeeds({ area: me.area, interests: me.interests, pickupPref: me.pickupPref, loc: me.loc, note: me.note, ...(await body<Record<string, unknown>>(c)) });
       const d = await db();
-      await d.q(`UPDATE users SET area = $2, interests = $3::jsonb, pickup_pref = $4 WHERE id = $1`, [c.var.user.id, n.area, JSON.stringify(n.interests), n.pickupPref]);
+      await d.q(`UPDATE users SET area = $2, interests = $3::jsonb, pickup_pref = $4, lat = $5, lng = $6, needs_note = $7 WHERE id = $1`, [me.id, n.area, JSON.stringify(n.interests), n.pickupPref, n.loc?.lat ?? null, n.loc?.lng ?? null, n.note]);
       const [u] = await d.q<UserRow>(`${USER_SELECT} WHERE u.id = $1`, [c.var.user.id]);
       return c.json({ user: toUser(u) });
     } catch (e) {

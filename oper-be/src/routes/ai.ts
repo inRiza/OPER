@@ -5,23 +5,41 @@ import { aiEnabled, resolveModel } from "../agent/llm";
 import { guard, ruleAnswer } from "../agent/rules";
 import { extractOffer, type OfferCard, type OfferMsg } from "../agent/offers";
 import { checkRequest } from "../agent/request";
+import { MAX_OUTPUT, checkScope, guardOutput, type ScopeKind } from "../agent/scope";
 import { smartNeed, smartQuery } from "../agent/structured";
 import { BANNED, CATEGORIES, type CategoryCode } from "../domain";
-import { body } from "./mw";
+import { EMPTY_FILTERS } from "../search";
+import { body, rateLimit } from "./mw";
 
 /** Pemisah antara teks jawaban yang di-stream dan metadata JSON di akhir (kutipan, mode mesin). */
 const SEP = "\u001e";
 type Turn = { role: "user" | "assistant"; content: string };
 
+/** Riwayat dari klien: hanya peran user/assistant, dipotong, dan giliran yang melanggar guardrail dibuang. */
 const cleanHistory = (h: Turn[] | undefined) =>
-  (h ?? []).filter((x) => x && (x.role === "user" || x.role === "assistant")).map((x) => ({ role: x.role, content: String(x.content).slice(0, 1500) }));
+  (Array.isArray(h) ? h : [])
+    .filter((x) => x && (x.role === "user" || x.role === "assistant") && typeof x.content === "string")
+    .map((x) => ({ role: x.role, content: x.content.slice(0, 1500) }))
+    .filter((x) => checkScope(x.content).ok);
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Balasan penolakan dari guardrail, di-stream seperti jawaban biasa. Model tidak dipanggil. */
+async function* refuse(reply: string) {
+  for (const tok of reply.split(/(\s+)/)) {
+    yield tok;
+    await sleep(14);
+  }
+}
 
 /**
  * Stream teks dari generator; kalau AI gagal sebelum ada teks, pakai jawaban aturan.
- * Di akhir selalu kirim SEP + JSON hasil guard (angka/rujukan tervalidasi) + mesin yang dipakai.
+ * Stream dihentikan bila melewati batas panjang. Di akhir selalu kirim SEP + JSON:
+ * teks final setelah guard angka (guard) dan guard keluaran (guardOutput), mesin yang dipakai,
+ * apa saja yang disaring, dan jenis penolakan bila permintaan diblokir.
  */
-function streamAnswer(gen: () => AsyncIterable<string>, fallback: () => string, sources: { n: number }[], mode: "ai" | "rules") {
+function streamAnswer(gen: () => AsyncIterable<string>, fallback: () => string, sources: { n: number }[], mode: "ai" | "rules", blocked?: ScopeKind) {
   const enc = new TextEncoder();
+  const citable = sources.map((s) => s.n);
   const stream = new ReadableStream({
     async start(ctrl) {
       let full = "";
@@ -30,13 +48,15 @@ function streamAnswer(gen: () => AsyncIterable<string>, fallback: () => string, 
         for await (const t of gen()) {
           full += t;
           ctrl.enqueue(enc.encode(t));
+          if (full.length > MAX_OUTPUT + 200) break;
         }
-      } catch {
+      } catch (e) {
+        console.warn(`[ai] stream gagal (${mode}):`, e instanceof Error ? e.message : e);
         if (!full) {
           try {
             full = fallback();
-          } catch (e) {
-            console.error("jawaban aturan gagal", e);
+          } catch (err) {
+            console.error("jawaban aturan gagal", err);
             full = "Maaf, agen belum bisa menjawab sekarang. Coba ulangi sebentar lagi.";
           }
           used = "rules";
@@ -45,10 +65,12 @@ function streamAnswer(gen: () => AsyncIterable<string>, fallback: () => string, 
       }
       let meta: object;
       try {
-        meta = { ...guard(full, sources as Parameters<typeof guard>[1]), mode: full ? used : "rules" };
+        const g = guard(full, sources as Parameters<typeof guard>[1]);
+        const o = guardOutput(g.text, citable);
+        meta = { text: o.text, flagged: g.flagged, filtered: o.filtered, blocked: blocked ?? null, mode: full ? used : "rules" };
       } catch (e) {
         console.error("guard gagal", e);
-        meta = { text: full, flagged: false, mode: "rules" };
+        meta = { text: full, flagged: false, filtered: [], blocked: blocked ?? null, mode: "rules" };
       }
       ctrl.enqueue(enc.encode(SEP + JSON.stringify(meta)));
       ctrl.close();
@@ -58,11 +80,29 @@ function streamAnswer(gen: () => AsyncIterable<string>, fallback: () => string, 
 }
 
 /** /api: agen cari, bantuan agen, parse kueri, dan kartu kebutuhan. */
+/** Catatan kebutuhan dari klien: dipendekkan; dibuang bila berisi perintah ke agen atau jasa terlarang. */
+const profileNote = (v: unknown) => {
+  if (typeof v !== "string" || !v.trim()) return null;
+  const note = v.replace(/\s+/g, " ").trim().slice(0, 200);
+  const s = checkScope(note);
+  return s.ok || s.kind === "offtopic" ? note : null;
+};
+
 export const ai = new Hono()
+  // Batas permintaan per IP untuk semua endpoint yang bisa memanggil model.
+  .use("/agent", rateLimit("chat", 20, 300))
+  .use("/assistant", rateLimit("chat", 20, 300))
+  .use("/search", rateLimit("parse", 30, 500))
+  .use("/need-card", rateLimit("parse", 30, 500))
+  .use("/ask/check", rateLimit("parse", 30, 500))
+  .use("/offers/extract", rateLimit("extract", 60, 1000))
   /** Kalimat pencarian → filter terstruktur. */
   .post("/search", async (c) => {
     const { q, model } = await body<{ q?: string; model?: string }>(c);
     if (!q || typeof q !== "string" || q.length > 300) return c.json({ error: "Kueri tidak valid" }, 400);
+    const scope = checkScope(q);
+    // Di luar cakupan: tidak memanggil model; filter kosong, Agen Cari yang menjelaskan penolakannya.
+    if (!scope.ok) return c.json({ filters: { ...EMPTY_FILTERS, q }, mode: "rules", blocked: scope.kind });
     return c.json(await smartQuery(q, resolveModel(model)));
   })
   /** Agen Cari: rekomendasi dari kandidat jasa (stream). */
@@ -73,8 +113,10 @@ export const ai = new Hono()
     const sources = (b.sources ?? []).slice(0, 8);
     const place = String(b.place ?? "lokasimu").slice(0, 60);
     const model = resolveModel(b.model);
+    const scope = checkScope(message);
+    if (!scope.ok) return streamAnswer(() => refuse(scope.reply), () => scope.reply, [], "rules", scope.kind);
     return streamAnswer(
-      () => finderStream(message, cleanHistory(b.history), sources, place, model, { interests: (b.profile?.interests ?? []).slice(0, 5).map(String), pickupPref: b.profile?.pickupPref ?? null }),
+      () => finderStream(message, cleanHistory(b.history), sources, place, model, { interests: (b.profile?.interests ?? []).slice(0, 5).map(String), pickupPref: b.profile?.pickupPref ?? null, note: profileNote(b.profile?.note) }),
       () => finderRuleAnswer(message, sources, place),
       sources,
       aiEnabled(model) ? "ai" : "rules",
@@ -87,6 +129,8 @@ export const ai = new Hono()
     if (!question) return c.json({ error: "Pertanyaan kosong" }, 400);
     const sources = (b.sources ?? []).slice(0, 10);
     const model = resolveModel(b.model);
+    const scope = checkScope(question);
+    if (!scope.ok) return streamAnswer(() => refuse(scope.reply), () => scope.reply, [], "rules", scope.kind);
     return streamAnswer(
       () => answerStream(question, cleanHistory(b.history), sources, model),
       () => ruleAnswer(question, sources),
@@ -98,7 +142,8 @@ export const ai = new Hono()
   .post("/need-card", async (c) => {
     const { text, model } = await body<{ text?: string; model?: string }>(c);
     if (!text || typeof text !== "string" || text.length > 600) return c.json({ error: "Teks tidak valid" }, 400);
-    if (BANNED.test(text)) return c.json({ error: "Kebutuhan ini termasuk jasa yang tidak diizinkan di Oper." }, 422);
+    const scope = checkScope(text);
+    if (!scope.ok) return c.json({ error: scope.kind === "banned" ? "Kebutuhan ini termasuk jasa yang tidak diizinkan di Oper." : scope.reply, blocked: scope.kind }, 422);
     return c.json(await smartNeed(text, resolveModel(model)));
   })
   /** AG-01: balasan penyedia (+ kartu penawaran) → penawaran terstruktur, atau "bukan penawaran". */
@@ -116,6 +161,8 @@ export const ai = new Hono()
   .post("/ask/check", async (c) => {
     const b = await body<{ text?: string; category?: string; model?: string }>(c);
     if (!b.text || typeof b.text !== "string" || b.text.length > 600) return c.json({ error: "Teks tidak valid" }, 400);
+    // Pesan ini dikirim ke penyedia: jasa terlarang ditolak sebelum terkirim.
+    if (BANNED.test(b.text)) return c.json({ error: "Permintaan ini termasuk jasa yang tidak diizinkan di Oper.", blocked: "banned" }, 422);
     const category = CATEGORIES.some((x) => x.code === b.category) ? (b.category as CategoryCode) : null;
     return c.json(await checkRequest(b.text, category, resolveModel(b.model)));
   });

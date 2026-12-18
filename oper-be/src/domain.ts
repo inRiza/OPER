@@ -9,9 +9,12 @@ export const CATEGORIES = [
   { code: "les", label: "Les/tutoring", icon: "GraduationCap" },
   { code: "print", label: "Print & jilid", icon: "Printer" },
   { code: "jahit", label: "Jahit & permak", icon: "Scissors" },
+  { code: "lainnya", label: "Jasa lainnya", icon: "Ellipsis" },
 ] as const;
 
 export type CategoryCode = (typeof CATEGORIES)[number]["code"];
+/** 10 kategori utama (tanpa "Jasa lainnya"): untuk ubin Beranda, landing, dan pilihan minat peminta. */
+export const MAIN_CATEGORIES = CATEGORIES.filter((c) => c.code !== "lainnya");
 
 export const AREAS = [
   { code: "ganesha", label: "Ganesha/Tamansari", near: ["dago", "pelesiran", "cisitu"] },
@@ -94,7 +97,12 @@ export const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase())
     .join("");
 
-export const BANNED = /\b(joki|titip absen|obat keras|jual akun|akun premium|kredensial)\b/i;
+/**
+ * Jasa yang tidak diizinkan di Oper: kecurangan akademik, barang/zat terlarang, judi, seks komersial,
+ * peretasan, dan jual-beli akun/data. Dipakai saat posting kebutuhan, terbit layanan, dan semua agen.
+ */
+export const BANNED =
+  /\b(joki|titip absen|absen(?:in)? titip|kerjain tugas|kerjakan tugas(?:ku| saya)?|bikinin tugas|ngerjain tugas|jasa tugas|jasa skripsi|bikinin skripsi|kerjain skripsi|bocoran soal|kunci jawaban ujian|obat keras|obat aborsi|narkoba|ganja|sabu|tramadol|senjata api|judi|judol|slot gacor|togel|open bo|pijat plus|prostitusi|jual akun|akun premium|kredensial|jasa hack|retas akun|bobol akun|jual data|data pribadi orang)\b/i;
 export type LatLng = { lat: number; lng: number };
 
 export const AREA_CENTER: Record<AreaCode, LatLng> = {
@@ -111,7 +119,31 @@ export const AREA_CENTER: Record<AreaCode, LatLng> = {
 export function nearestArea(p: LatLng): AreaCode {
   return (Object.entries(AREA_CENTER) as [AreaCode, LatLng][]).sort((a, b) => distanceKm(a[1], p) - distanceKm(b[1], p))[0][0];
 }
-export function serviceLocation(s: { id: string; areas: readonly AreaCode[] }): LatLng {
+/** Batas wilayah yang diterima sebagai lokasi (Bandung Raya s.d. Jatinangor). */
+export const LOC_BOUNDS = { south: -7.15, north: -6.7, west: 107.4, east: 107.95 };
+/** Area layanan dianggap mencakup titik dalam radius ini dari pusat area terdekat. */
+export const COVER_KM = 3;
+
+export function isLatLng(v: unknown): v is LatLng {
+  const p = v as LatLng;
+  return !!p && typeof p.lat === "number" && typeof p.lng === "number" && Number.isFinite(p.lat) && Number.isFinite(p.lng);
+}
+export function inBounds(p: LatLng) {
+  return p.lat >= LOC_BOUNDS.south && p.lat <= LOC_BOUNDS.north && p.lng >= LOC_BOUNDS.west && p.lng <= LOC_BOUNDS.east;
+}
+/** Area terdekat + jaraknya; `covered` = masih di dalam jangkauan area layanan Oper. */
+export function areaOf(p: LatLng) {
+  const area = nearestArea(p);
+  const km = distanceKm(AREA_CENTER[area], p);
+  return { area, km, covered: km <= COVER_KM };
+}
+
+/**
+ * Lokasi layanan di peta dan untuk jarak. Penyedia yang menandai titik usahanya di peta memakai titik itu
+ * (dibulatkan ±100 m demi privasi); penyedia contoh tanpa titik memakai perkiraan di sekitar area pertamanya.
+ */
+export function serviceLocation(s: { id: string; areas: readonly AreaCode[]; loc?: LatLng | null }): LatLng {
+  if (s.loc && isLatLng(s.loc)) return s.loc;
   const base = AREA_CENTER[s.areas[0] ?? "ganesha"];
   let h = 2166136261;
   for (const c of s.id) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
