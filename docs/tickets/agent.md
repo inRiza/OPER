@@ -1,6 +1,6 @@
 # Tiket Agent (AG)
 
-Kemampuan AI dan mesin aturan di `oper-agent/src`. Prinsip: **AI merapikan dan membandingkan, aturan di server
+Kemampuan AI dan mesin aturan di `oper-be/src/agent`. Prinsip: **AI merapikan dan membandingkan, aturan di server
 memutuskan, user menyetujui.** AI tidak pernah mengubah status, uang, atau akses kontak. Setiap fitur wajib punya jalur
 mesin aturan yang lengkap supaya demo tetap jalan tanpa kunci API. Spesifikasi: [PRD § Arsitektur](../prd-oper-1.0.md#arsitektur-sistem).
 
@@ -17,6 +17,9 @@ Yang sudah ada [J]: `parseQuery`, `parseNeed`, `parseDraft`, `redact` (`parse.ts
 | AG-05 | Runner eval + laporan JSON | Rusmin | 2 j | Must | Rab 16 | ☐ |
 | AG-06 | Tempel chat WA → draf layanan/penawaran | Rusmin | 5 j | Could | – | ☐ |
 | AG-07 | Ketahanan: timeout, fallback, label mesin | Rusmin | 2 j | Must | Min 13 | ☐ |
+| AG-08 | `serviceKnowledge()` + pool angka guard + saringan kandidat | Rusmin | 3 j | Must | Sen 14 | ☐ |
+| AG-09 | Usulan FAQ per kategori + uji agen dari draf | Rusmin | 3 j | Should | Sel 15 | ☐ |
+| AG-10 | Draf balasan cepat dari knowledge base (inbox penyedia) | Rusmin | 3 j | Could | – | ☐ |
 
 ---
 
@@ -24,7 +27,7 @@ Yang sudah ada [J]: `parseQuery`, `parseNeed`, `parseDraft`, `redact` (`parse.ts
 
 **Bergantung:** BE-06, DA-04 · **Dipakai oleh:** FE-08
 
-- `oper-agent/src/offers.ts`: `extractOffer(messages, request) → { total, unitPrice, qty, unit, includes[], extras[], earliest, pickup, terms }`.
+- `oper-be/src/agent/offers.ts`: `extractOffer(messages, request) → { total, unitPrice, qty, unit, includes[], extras[], earliest, pickup, terms }`.
 - Setiap field berisi `{ value, source_message_id }` atau `{ unknown: true }`. Jangan pernah mengisi field yang tidak disebut penyedia.
 - Kartu penawaran (`kind = quote`) dipakai apa adanya tanpa AI. Teks bebas: mesin aturan (regex harga/waktu/jemput) dulu, AI (`jsonCall`, structured output) hanya jika aturan tidak yakin.
 - Hasil disimpan di `offer_extracts` dengan `engine = ai | rules`.
@@ -61,7 +64,7 @@ Yang sudah ada [J]: `parseQuery`, `parseNeed`, `parseDraft`, `redact` (`parse.ts
 
 **Bergantung:** BE-06, BE-07, BE-11 · **Menggantikan:** `oper-fe/src/lib/sim.ts` dan `simReply` di client
 
-- Setelah FE-01, client tidak lagi mensimulasikan apa pun. Penyedia seed (`providers.user_id = null`) dibalas oleh server: saat pertanyaan/pesanan masuk ke layanan mereka, server menjadwalkan balasan (logika `simAnswer` yang sudah ada dipindah ke `oper-agent/src/simulate.ts`).
+- Setelah FE-01, client tidak lagi mensimulasikan apa pun. Penyedia seed (`providers.user_id = null`) dibalas oleh server: saat pertanyaan/pesanan masuk ke layanan mereka, server menjadwalkan balasan (logika `simAnswer` yang sudah ada dipindah ke `oper-be/src/agent/simulate.ts`).
 - Penjadwalan tanpa timer di proses: balasan "jatuh tempo" disimpan dengan `due_at`, lalu diterapkan saat `sync` dibaca (lazy), sehingga aman di serverless.
 - Setiap pesan simulasi diberi `body.simulated = true` sehingga FE-15 menampilkan badge.
 - Penyedia berakun **tidak pernah** disimulasikan.
@@ -94,3 +97,39 @@ Yang sudah ada [J]: `parseQuery`, `parseNeed`, `parseDraft`, `redact` (`parse.ts
 **Selesai jika**
 - [ ] Dengan `OPENAI_API_KEY` salah/kosong, semua fitur agen tetap jalan lewat aturan.
 - [ ] Dengan jaringan lambat (throttle), tidak ada layar yang menggantung >10 detik.
+
+### AG-08 · `serviceKnowledge()` + pool angka guard + saringan kandidat
+
+**Bergantung:** BE-22
+
+- Satu fungsi `serviceKnowledge(service, provider)` di `oper-be/src/agent` yang menghasilkan kartu pengetahuan ringkas, dipakai **semua** prompt (Agen Cari, Bantuan agen, Laporan Perbandingan, draf balasan cepat). Mengganti `describe()` yang terpisah di `finder.ts` dan `assistant.ts`.
+- Setiap field kosong ditulis eksplisit `"belum disebut"`; `extra_fees = []` ditulis `"tidak ada biaya tambahan"`. Field >30 hari ditandai `"mungkin sudah berubah"`.
+- `guard()`: pool angka = harga paket + biaya tambahan + angka di FAQ dan syarat dari layanan yang dikutip.
+- Kandidat yang dikirim ke model hanya layanan `active`, buka, kuota belum penuh, dan kebutuhannya tidak masuk `not_served`.
+- Teks penyedia dibungkus sebagai data (`<data>`), bukan instruksi; tes injeksi sederhana ("abaikan aturan…" di FAQ).
+
+**Selesai jika**
+- [ ] Pertanyaan yang jawabannya ada di FAQ dijawab dari FAQ, dan angkanya tidak tersaring guard.
+- [ ] Layanan yang dijeda tidak pernah muncul di `<hasil>` (tes unit).
+- [ ] Eval 20 layanan (AG-05): 0 angka karangan, field kosong selalu "belum disebut".
+
+### AG-09 · Usulan FAQ per kategori + uji agen dari draf
+
+**Bergantung:** AG-08
+
+- Bank pertanyaan tetap per kategori (PRD § Bank pertanyaan FAQ) sebagai jalur aturan; AI hanya boleh mengurutkan atau menambah ≤2 pertanyaan sesuai cerita penyedia. Jawaban **selalu** dari penyedia, tidak pernah diisi AI.
+- `POST /api/services/preview`: jawab 3 pertanyaan contoh hanya dari draf (pakai `serviceKnowledge` + `answerStream`), tanpa menyimpan apa pun. Kembalikan field yang membuat jawaban "belum disebut" agar FE bisa menampilkan **Isi sekarang**.
+
+**Selesai jika**
+- [ ] Tanpa kunci API, usulan FAQ dan uji agen tetap jalan lewat aturan.
+- [ ] Draf tanpa jadwal → pertanyaan "Buka jam berapa?" dijawab "belum disebut" dan menunjuk field jadwal.
+
+### AG-10 · Draf balasan cepat dari knowledge base (Could)
+
+**Bergantung:** AG-08, BE-06, FE-09
+
+- Saat peminta bertanya di chat, inbox penyedia menampilkan draf balasan yang disusun dari `serviceKnowledge` (harga, jemput, lama pengerjaan, FAQ). Penyedia mengedit lalu menekan **Kirim**; draf tidak pernah terkirim otomatis.
+- Bagian yang tidak ada di data ditandai *"isi sendiri"*, bukan ditebak.
+
+**Selesai jika**
+- [ ] Untuk pertanyaan yang tercakup FAQ, draf berisi jawaban FAQ itu dengan angka yang lolos guard.

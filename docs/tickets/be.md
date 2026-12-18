@@ -1,7 +1,7 @@
 # Tiket Backend (BE)
 
 Database, auth, route handler, dan aturan yang menjaga status, uang, serta kontak. Kode baru diletakkan di
-`oper-fe/src/server/` (logika server) dan `oper-fe/src/app/api/` (route), dengan skema di `oper-be/src/db/`.
+`oper-be/src/server/` (logika server) dan `oper-be/src/routes/` (route Hono), dengan skema di `oper-be/src/db/`.
 Spesifikasi lengkap: [PRD § Spesifikasi Backend](../prd-oper-1.0.md#spesifikasi-backend) dan
 [§ Status dan Aturan](../prd-oper-1.0.md#status-dan-aturan).
 
@@ -31,6 +31,7 @@ Spesifikasi lengkap: [PRD § Spesifikasi Backend](../prd-oper-1.0.md#spesifikasi
 | BE-19 | Notifikasi kebutuhan cocok + kebutuhan sepi | Adhimas | 4 j | Could | – | ☐ |
 | BE-20 | Sengketa sederhana | Rizain | 3 j | Could | – | ☐ |
 | BE-21 | Vitest + CI + tes concurrency dan akses | Rusmin | 6 j | Must | Sab 12–Sel 15 | ☐ |
+| BE-22 | Profil penyedia + isian layanan untuk knowledge base | Rizain | 4 j | Must | Min 13 | ☐ |
 
 ---
 
@@ -147,7 +148,7 @@ Spesifikasi lengkap: [PRD § Spesifikasi Backend](../prd-oper-1.0.md#spesifikasi
 
 - `contact` di respons sync hanya diisi jika ada job `agreed | in_progress | done | confirmed | disputed` antara kedua partisipan, atau `cancelled/confirmed` kurang dari 7 hari.
 - Saat job dibuat: isi `jobs.contact_open_at`, tambahkan pesan sistem ke percakapan yang terlihat oleh kedua pihak.
-- Sebelum job: nomor HP/email di pesan teks disamarkan saat disimpan (pakai `redact()` dari `oper-agent`), dan teks aslinya tidak disimpan.
+- Sebelum job: nomor HP/email di pesan teks disamarkan saat disimpan (pakai `redact()` dari `oper-be/src/agent/parse.ts`), dan teks aslinya tidak disimpan.
 
 **Selesai jika**
 - [ ] Request sync dari akun peminta dan penyedia sebelum deal tidak memuat nomor (dites).
@@ -280,3 +281,20 @@ Spesifikasi lengkap: [PRD § Spesifikasi Backend](../prd-oper-1.0.md#spesifikasi
 **Selesai jika**
 - [ ] CI hijau di `develop`.
 - [ ] Hasil tes terbaru dibaca oleh FE-13 (`/status`).
+
+### BE-22 · Profil penyedia + isian layanan untuk knowledge base
+
+**Bergantung:** BE-01, BE-03 · **Membuka:** BE-04, FE-21, AG-08
+
+Spesifikasi: [PRD § Pendaftaran Penyedia dan Knowledge Base Agen](../prd-oper-1.0.md#pendaftaran-penyedia-dan-knowledge-base-agen).
+
+- Kolom baru: `providers.base_area`; `services.pickup` (jsonb), `min_order`, `extra_fees`, `not_served[]`, `payment_methods[]`, `aliases[]`, `faq`, `field_sources`, `search_text` (generated, index trigram/FTS); `packages.includes[]`, `lead_time`.
+- `extra_fees`: `[]` = "tidak ada", `null` = "belum disebut". Jangan pernah mengubah `null` menjadi 0.
+- `POST/PATCH /api/providers` (profil) dan validasi `POST/PATCH /api/services`: wajib kategori, judul, ≥1 area, ≥1 paket, pilihan jemput; maksimal 8 FAQ; **tolak** isian yang memuat nomor telepon, email, atau URL (pakai pola `redact()`), dengan pesan "Peminta menghubungimu lewat chat Oper".
+- Tidak ada kolom nomor WA di alur pendaftaran (lihat PRD Hal Terbuka #7).
+- Seed (BE-02) mengisi field baru untuk 24 layanan contoh, termasuk FAQ yang sudah ada.
+
+**Selesai jika**
+- [ ] Layanan dengan isian lengkap tersimpan dan terbaca ulang tanpa kehilangan field (tes API).
+- [ ] Isian dengan "0812…" atau "wa.me/…" ditolak 422.
+- [ ] `search_text` memuat FAQ dan sebutan lain: query "londri" menemukan layanan yang alias-nya "londri".

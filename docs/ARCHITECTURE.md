@@ -1,12 +1,11 @@
 # Oper architecture
 
-Oper runs as a single Next.js application. The interface and route handlers live in the same workspace. The simulated catalog, search rules, and AI helper functions come from two TypeScript packages used by the app.
+Oper has two workspaces. The backend is a [Hono](https://hono.dev/) app in `oper-be`; the web interface is a Next.js app in `oper-fe`. In production both run in one container: Next.js hands every `/api/*` request to the Hono app through [`oper-fe/src/app/api/[[...route]]/route.ts`](../oper-fe/src/app/api/[[...route]]/route.ts). For development the backend can also run on its own (`npm run dev:be`, port 8787), and `OPER_API_URL` makes Next.js forward `/api/*` to it.
 
 | Workspace | Responsibility |
 | --- | --- |
-| [`oper-fe`](../oper-fe/) | React interface, Next.js route handlers, maps, and demo state stored in the browser. |
-| [`oper-be`](../oper-be/) | Categories, areas, schedules, the simulated catalog, and service filtering rules. |
-| [`oper-agent`](../oper-agent/) | Query parsing, recommendations, draft generation, rate checks, and the rule-based fallback. |
+| [`oper-fe`](../oper-fe/) | React interface, maps, and demo state stored in the browser. Contains no backend logic. |
+| [`oper-be`](../oper-be/) | Hono app ([`src/app.ts`](../oper-be/src/app.ts)) and routes ([`src/routes/`](../oper-be/src/routes/)); database, sessions, and catalog ([`src/server/`](../oper-be/src/server/)); the AI agent and rule engine ([`src/agent/`](../oper-be/src/agent/)); categories, areas, schedules, the seed catalog, search, and the knowledge-base rules. |
 
 ## How search works
 
@@ -17,15 +16,21 @@ Oper runs as a single Next.js application. The interface and route handlers live
 
 Rates on cards are starting rates. Rate details, units, and terms are shown in the packages on the service profile. Opening hours come from the schedules in the catalog.
 
-## Route handlers
+## API routes (Hono, `oper-be/src/routes`)
 
 | Route | Purpose |
 | --- | --- |
+| `POST /api/auth/register`, `/login`, `/logout`, `GET /api/auth/me` | Accounts and the signed session cookie. |
+| `GET`, `PUT /api/providers/me` | The signed-in account's provider profile. |
+| `GET`, `POST /api/services` | Catalog from the database; publish a service. |
+| `PATCH`, `DELETE /api/services/:id` | Edit, pause/resume, or delete a service (owner only). |
+| `POST /api/services/draft`, `/faq-suggest`, `/preview` | Registration helpers: draft from a story, suggested FAQ questions, test the agent on a draft. |
 | `POST /api/search` | Parses a query into search filters. |
 | `POST /api/agent` | Builds cited recommendations for the search agent. |
-| `POST /api/assistant` | Answers questions based on the service data on screen. |
+| `POST /api/assistant` | Answers questions from the service's own data (its knowledge base). |
 | `POST /api/need-card` | Tidies a need into a card the user can review. |
-| `POST /api/services/draft` | Prepares a draft service profile and packages. |
+| `GET`, `POST /api/live`, `POST /api/demo/reset` | Shared conversations between two accounts (Firestore) and the demo reset. |
+| `GET /api/health` | Health check. |
 
 ## Data and third-party services
 

@@ -52,9 +52,10 @@ Open [http://localhost:3000](http://localhost:3000), choose **Coba sekarang** (T
 
 | Workspace | Contents |
 | --- | --- |
-| [`oper-fe`](oper-fe/) | Web interface and Next.js route handlers. |
-| [`oper-be`](oper-be/) | Simulated data, categories, service areas, and search. |
-| [`oper-agent`](oper-agent/) | Query parsing, recommendations, and draft generation. |
+| [`oper-fe`](oper-fe/) | Web interface (Next.js). Serves the backend at `/api` through one catch-all route. |
+| [`oper-be`](oper-be/) | Backend built with [Hono](https://hono.dev/): API routes, database, sessions, the AI agent (`src/agent`), categories, areas, and search. |
+
+The backend can also run on its own with `npm run dev:be` (port 8787). To point the web app at it, set `OPER_API_URL=http://localhost:8787` before starting or building `oper-fe`.
 
 ## Credits
 

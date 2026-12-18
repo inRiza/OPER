@@ -164,7 +164,7 @@ pesanan sekarang, berapa pertanyaan berulang per minggu, waktu membuat profil de
 ## Persona dan Akses
 
 Persona fiktif [A], diturunkan dari survei dan akan diperbarui dari wawancara DA-06. Izin ditegakkan di server
-(`oper-fe/src/server/access.ts`, Bangun BE-03), bukan hanya disembunyikan di UI.
+(`oper-be/src/server/access.ts`, Bangun BE-03), bukan hanya disembunyikan di UI.
 
 | Persona | Peran | Pertanyaan utama | Halaman awal | Bisa |
 |---|---|---|---|---|
@@ -196,7 +196,7 @@ data demo ke kondisi awal sebelum naik panggung (BE-18).
 
 - Pada saat kontak terbuka, **kedua akun** mendapat kartu sistem: *"Kontak dibuka pukul 14.32 karena penawaran disepakati. Hanya kamu dan [nama] yang bisa melihatnya."* (BE-09)
 - Nomor disimpan di `users.phone`, tidak pernah dikirim ke browser kecuali lewat aturan di atas. Pengecekan dilakukan di query server.
-- Teks yang dikirim ke model AI disamarkan dulu (nomor, email) [J, `redact()` di `oper-agent/src/parse.ts`].
+- Teks yang dikirim ke model AI disamarkan dulu (nomor, email) [J, `redact()` di `oper-be/src/agent/parse.ts`].
 
 ---
 
@@ -235,7 +235,7 @@ pelacakan GPS live, versi kesepakatan untuk pekerjaan tambahan, cek tagihan dari
 
 **AI merapikan dan membandingkan, aturan di server menjaga uang, status, dan kontak, orang yang memutuskan.**
 Tidak ada model bahasa di jalur yang mengubah status, uang, atau akses kontak. Setiap angka yang ditulis agen dicek
-terhadap data sumber [J sebagian, `guard()` di `oper-agent/src/rules.ts`; diperluas AG-03].
+terhadap data sumber [J sebagian, `guard()` di `oper-be/src/agent/rules.ts`; diperluas AG-03].
 
 **Kalimat untuk pitch:** *"The AI writes, the rules decide, and both people sign off."*
 
@@ -312,6 +312,7 @@ Status per modul: [J] / [J🧪] / Bangun (tiket) / Rencana. Prioritas tiket: **M
 - Bangun **BE-04 (Must):** katalog dan layanan di DB; layanan yang diterbitkan penyedia nyata bisa ditemukan semua akun.
 - Bangun **FE-10 (Should):** edit layanan, jeda/buka, kuota per hari ("penuh hari ini").
 - Bangun **AG-06 (Could):** tempel chat/promosi WA → draf layanan atau draf penawaran.
+- Bangun **FE-21 + BE-22 + AG-08 + AG-09:** pendaftaran penyedia 6 langkah di dalam aplikasi (tanpa nomor WA) dan isian layanan yang menjadi knowledge base agen. Lihat [Pendaftaran Penyedia dan Knowledge Base Agen](#pendaftaran-penyedia-dan-knowledge-base-agen).
 
 ### M3. Pencarian dan Agen Cari
 
@@ -409,6 +410,105 @@ Status per modul: [J] / [J🧪] / Bangun (tiket) / Rencana. Prioritas tiket: **M
 
 - [J] `/status` mencantumkan fitur yang jalan dan yang simulasi.
 - Bangun **FE-13 (Should):** `/status` diperluas dengan hasil eval terbaru (lulus/gagal/belum dijalankan, tanggal, tautan CI): tes concurrency, tes akses, 10 skenario kategori, eval pencarian dan ekstraksi.
+
+---
+
+## Pendaftaran Penyedia dan Knowledge Base Agen
+
+### Prinsip
+
+1. **Semua interaksi di dalam aplikasi.** Pendaftaran penyedia **tidak meminta nomor WA**. Peminta dan penyedia bertanya, menawar, dan menyepakati lewat chat Oper; notifikasi lewat inbox dan badge di aplikasi.
+2. **Setiap isian punya pemakai.** Tidak ada kolom yang hanya dipajang: setiap field dipakai oleh filter, peringkat, Laporan Perbandingan, atau jawaban agen (tabel di bawah). Field yang tidak dipakai siapa pun tidak ditanyakan.
+3. **Knowledge base = data layanan itu sendiri.** Tidak ada training atau fine-tuning. Agen membaca data layanan **saat ada pertanyaan** (retrieval → prompt berdasar data), jadi perubahan penyedia langsung berlaku.
+4. **Kosong berarti "belum disebut", bukan nol.** Biaya tambahan yang tidak diisi bukan Rp0; agen dan Laporan Perbandingan menulis "belum disebut".
+5. **Teks penyedia adalah data, bukan instruksi** untuk agen, dan tidak boleh memuat kontak.
+
+### Alur pendaftaran penyedia (6 langkah, di `/me/services/new`)
+
+| # | Langkah | Isi | Keluaran |
+|---|---|---|---|
+| 1 | **Akun + peran penyedia** | Daftar/masuk (Auth.js), ganti peran ke penyedia. Persetujuan: "Nama usaha, area, tarif, dan FAQ tampil publik; percakapan hanya di Oper." | `users`, peran `provider` |
+| 2 | **Profil penyedia** (sekali) | Nama tampil, area dasar, area layanan, jam biasa membalas | `providers` |
+| 3 | **Ceritakan jasamu** | Cerita bebas atau tempel promosi lama → kontak disamarkan → draf (AI atau aturan) | Draf layanan |
+| 4 | **Lengkapi yang belum disebut** | Pertanyaan dari draf menjadi kolom jawab cepat ("Tarif per kg berapa?", "Jemput kena biaya?"). Semua nilai dari AI ditinjau sebelum disimpan | Field terkonfirmasi |
+| 5 | **FAQ** | Agen mengusulkan 3–5 pertanyaan yang biasa ditanya untuk kategorinya; penyedia menjawab, mengedit, atau melewati | `faq` |
+| 6 | **Uji agen + terbit** | "Begini agen menjawab tentang jasamu": 3 pertanyaan contoh dijawab **hanya dari draf**; jawaban "belum disebut" punya tombol **Isi sekarang** ke field terkait. Lalu **Terbitkan** | Layanan `active` di katalog + knowledge base |
+
+Setelah terbit: layanan langsung bisa dicari semua akun (BE-04), muncul di `/provider` (FE-09), bisa diedit/dijeda/diberi kuota (FE-10). Badge **Diverifikasi tim Oper** diberikan manual setelah dicek (DA-06).
+
+### Isian layanan dan pemakainya di agen
+
+| Isian | Wajib | Contoh | Dipakai untuk | Jika kosong |
+|---|---|---|---|---|
+| **Nama tampil** (profil) | Ya | Laundry Bu Yati | Nama di kartu, rujukan `[n]` di rekomendasi | – |
+| **Area dasar + area layanan** | Ya, ≥1 | Sekeloa; Cisitu | Filter area, jarak, kandidat Agen Cari | Tidak bisa terbit |
+| **Jam biasa membalas** | Tidak | < 15 menit | Kalimat "biasanya membalas ±n mnt", preset *Tercepat* (diganti data nyata setelah ada percakapan) | "Belum ada data" |
+| **Buka/tutup, jeda** | Default buka | – | Layanan tutup/dijeda **tidak dikirim** ke agen | – |
+| **Kategori** | Ya | Laundry | Filter kategori, bank pertanyaan FAQ | Tidak bisa terbit |
+| **Judul** | Ya | Laundry kiloan antar-jemput | Teks pencarian, nama layanan di jawaban | Tidak bisa terbit |
+| **Deskripsi** (≤300) | Tidak | Wangi, dilipat rapi… | Teks pencarian, ringkasan di rekomendasi | – |
+| **Paket**: nama, harga min/maks, satuan | ≥1 paket; harga boleh "tanya dulu" | Cuci setrika Rp9.000/kg | Jawaban harga, filter harga maks, total di Laporan Perbandingan, **pool angka guard** | "Tarif belum disebut" |
+| **Termasuk** (per paket) | Tidak | Lipat, plastik | Kolom "termasuk" di Laporan Perbandingan | Belum disebut |
+| **Lama pengerjaan** (per paket) | Disarankan | 2 hari; express 6 jam | "Paling cepat kapan", preset *Tercepat* | Belum disebut |
+| **Minimal pesanan** | Tidak | Min 3 kg | Aturan kesetaraan jumlah; agen mengingatkan sebelum Tanya ≤3 | – |
+| **Biaya tambahan**: nama, nominal, syarat | Disarankan; boleh "tidak ada" | Jemput +Rp5.000 di luar Sekeloa | Total = harga × jumlah + biaya yang **disebut**; pool angka guard | Belum disebut (bukan Rp0) |
+| **Jemput/datang ke lokasi**: ya/tidak/tergantung + area | Ya | Ya, Sekeloa & Cisitu | Filter "antar-jemput", pelacakan pesanan, total | – |
+| **Jadwal** | Disarankan | Sen–Sab 08.00–20.00 | "Buka sekarang", perkiraan paling cepat | Belum disebut |
+| **Kuota per hari** | Tidak | 15 kg/hari | "Penuh hari ini" → tidak direkomendasikan hari itu | Tanpa batas |
+| **Syarat** | Tidak | Bayar di tempat | Jawaban Bantuan agen | – |
+| **Tidak melayani** | Tidak | Tidak terima jas/gaun | Agen **tidak merekomendasikan** untuk kebutuhan itu dan menjawab "tidak melayani" | – |
+| **Metode bayar** | Tidak | Tunai, QRIS | Bayar langsung (M10), jawaban agen | Belum disebut |
+| **FAQ** (≤8 pasang) | Disarankan ≥2 | "Berapa lama?" → "2 hari, express 6 jam" | Bantuan agen, **draf balasan cepat** di inbox penyedia, teks pencarian | – |
+| **Sebutan lain** (usulan AI, dikonfirmasi) | Tidak | londri, kiloan, setrika | Recall pencarian (`search_text`) | – |
+
+Setiap field menyimpan **asal** (`provider` atau `ai_draft_confirmed`) dan `updated_at`. Data yang tidak diubah >30 hari
+ditandai "mungkin sudah berubah" di jawaban agen.
+
+### Dari isian ke jawaban agen
+
+```
+Penyedia terbit/edit ──► providers + services + packages (+ faq, biaya, sebutan lain) di Neon
+                                  │  search_text (generated) = judul + deskripsi + paket + FAQ + sebutan lain
+Peminta bertanya ──► filter (aturan/AI) ──► search.ts: teks + area + trust + jarak + preferensi
+                                  │  hanya layanan active, buka, kuota belum penuh, tidak masuk "tidak melayani"
+                                  ▼
+            serviceKnowledge(s): kartu pengetahuan ringkas yang SAMA untuk semua prompt
+            (Agen Cari, Bantuan agen, Laporan Perbandingan, draf balasan cepat). Field kosong = "belum disebut"
+                                  ▼
+            jawaban berkutipan [n] ──► guard(): setiap angka harus ada di paket / biaya / FAQ / syarat
+```
+
+**Tidak pernah masuk ke agen:** nomor telepon, email, alamat persis, isi chat dengan peminta lain, dan data akun.
+Kontak yang terketik di isian disamarkan saat draf dan **ditolak saat simpan** ("Peminta menghubungimu lewat chat Oper").
+
+### Kelengkapan untuk penyedia
+
+Checklist di layar tinjau dan di `/provider`: harga, lama pengerjaan, jemput, biaya tambahan (atau "tidak ada"), jadwal,
+FAQ ≥2. Ditampilkan sebagai *"Agen bisa menjawab 5 dari 7 pertanyaan umum tentang jasamu"*. Kelengkapan **tidak masuk
+skor peringkat** (skor tetap teks + area + trust), supaya penyedia tidak dirugikan karena belum sempat mengisi.
+
+### Bank pertanyaan FAQ per kategori (usulan awal, AG-09)
+
+| Kategori | Pertanyaan yang diusulkan |
+|---|---|
+| Laundry | Berapa lama selesai? Minimal berapa kg? Ada express? Jemput kena biaya? |
+| Angkut/pindahan | Sudah termasuk tenaga angkut? Bisa naik tangga? Biaya per km di luar area? |
+| Servis HP/laptop | Cek kerusakan bayar? Ada garansi? Bisa ditunggu? |
+| Les/tutoring | Mata pelajaran/tingkat apa? Online atau datang? Durasi per sesi? |
+| Jastip & antar | Maksimal berapa titipan? Ongkos per titik? Bayar barang di depan? |
+| Tebengan | Titik jemput di mana? Bawa barang boleh? Patungan berapa? |
+| Print & jilid | Format file apa? Bisa diambil jam berapa? Harga warna vs hitam-putih? |
+| Tukang | Bahan dari siapa? Survei dulu bayar? Bisa hari Minggu? |
+| Jahit & permak | Berapa lama? Bisa permak jas/kebaya? Ukur di tempat? |
+| Bersih-bersih | Alat dan sabun dari siapa? Per jam atau per ruangan? |
+
+### Selesai jika
+
+- [ ] Penyedia baru bisa terbit dalam ≤3 menit (median, DA-06) tanpa memasukkan nomor WA.
+- [ ] Layanan baru langsung muncul di pencarian akun lain dan dikutip agen dengan field yang diisi.
+- [ ] Pertanyaan yang jawabannya ada di FAQ dijawab Bantuan agen dari FAQ itu, dengan angka yang lolos guard.
+- [ ] Field kosong selalu ditulis "belum disebut" oleh agen; **0** angka karangan pada eval 20 layanan (AG-05).
+- [ ] Isian yang memuat nomor/URL kontak ditolak di server.
 
 ---
 
@@ -541,11 +641,12 @@ Dijalankan saat data dibaca (lazy, dicek di setiap `sync`) dan oleh Vercel Cron 
 
 | Lapisan | Pilihan | Status | Catatan |
 |---|---|---|---|
-| Web + API | Next.js 16 (App Router, route handler), React 19, TypeScript | [J] | Baca `node_modules/next/dist/docs/` sebelum menulis route baru (lihat `oper-fe/AGENTS.md`) |
+| Web | Next.js 16 (App Router), React 19, TypeScript | [J] | Baca `node_modules/next/dist/docs/` sebelum menulis kode Next (lihat `oper-fe/AGENTS.md`) |
+| API | **Hono** di `oper-be` (`src/app.ts`, `src/routes/`) | [J] | Dipasang di Next lewat `oper-fe/src/app/api/[[...route]]/route.ts` (satu container); bisa jalan sendiri `npm run dev:be` |
 | UI | Tailwind CSS 4, Motion, lucide-react | [J] | |
 | Peta | Leaflet + OpenStreetMap, rute OSRM | [J] | Lokasi penyedia perkiraan |
-| Domain & pencarian | `oper-be` (TypeScript) | [J] | Dipakai ulang oleh API |
-| Agen | `oper-agent`: OpenAI (GPT-4.1 mini default, nano, 4o mini, 4.1) atau mesin aturan | [J] | Mati dengan rapi tanpa kunci |
+| Domain & pencarian | `oper-be` (TypeScript) | [J] | Dipakai bersama FE dan API |
+| Agen | `oper-be/src/agent`: OpenAI (GPT-4.1 mini default, nano, 4o mini, 4.1) atau mesin aturan | [J] | Mati dengan rapi tanpa kunci |
 | Database | **Neon Postgres** + `@neondatabase/serverless` | Bangun BE-01 | Driver HTTP untuk query; transaksi lewat satu statement CTE atau `Pool` |
 | Auth | **Auth.js** | Bangun BE-03 | |
 | Sinkronisasi | SWR polling 2–3 detik | Bangun BE-06 | Push opsional (Pusher/Ably) = Rencana |
@@ -560,16 +661,19 @@ Dijalankan saat data dibaca (lazy, dicek di setiap `sync`) dan oleh Vercel Cron 
 ```
 OPER/
 ├─ docs/                  ARCHITECTURE, FLOWS, SCREENSHOTS, prd-oper-1.0 (dokumen ini), screenshots/
-├─ oper-be/src/           domain (kategori, area, jadwal), seed, search            [J]
-│  └─ db/                 skema SQL, migrasi, seed ke Neon                          Bangun BE-01/02
-├─ oper-agent/src/        parse, rules, finder, assistant, structured, llm          [J]
-│  └─ offers.ts           ekstraksi balasan → penawaran terstruktur                 Bangun AG-01
+├─ oper-be/src/           domain (kategori, area, jadwal), seed, search, kb, chat, live   [J]
+│  ├─ app.ts, index.ts    aplikasi Hono (/api) + server mandiri (npm run dev:be)    [J]
+│  ├─ routes/             auth, providers, services, ai, live                       [J]
+│  │                      + needs, conversations, quotes, jobs, orders, payments, reviews   Bangun
+│  ├─ server/             db (Postgres/PGlite), auth (sesi), catalog, seed DB, firestore   [J]
+│  │                      + access.ts, jobs.ts (state machine), payments.ts         Bangun
+│  ├─ db/                 skema SQL                                                 [J]
+│  └─ agent/              parse, rules, finder, assistant, structured, llm, knowledge   [J]
+│     └─ offers.ts        ekstraksi balasan → penawaran terstruktur                 Bangun AG-01
 ├─ oper-fe/src/
 │  ├─ app/(app)/          beranda, search, s/[id], need/new, feed, chat, order, me, status   [J]
 │  ├─ app/(app)/provider/ dasbor penyedia                                           Bangun FE-09
-│  ├─ app/api/            search, agent, assistant, need-card, services/draft       [J]
-│  │                      + auth, services, needs, conversations, quotes, jobs, orders, payments, reviews, demo   Bangun
-│  ├─ server/             access.ts, db.ts, jobs.ts (state machine), payments.ts    Bangun
+│  ├─ app/api/[[...route]]  menyambungkan /api/* ke Hono di oper-be                [J]
 │  └─ lib/store.tsx       dipecah: state UI lokal + hook SWR ke API                 Bangun FE-01
 ├─ tests/                 unit, api, concurrency, e2e per kategori                  Bangun BE-21, DA-05
 └─ .github/workflows/     ci.yml                                                    Bangun BE-21
@@ -584,9 +688,9 @@ OPER/
 | Tabel | Kolom inti |
 |---|---|
 | `users` | `id`, `name`, `email`, `password_hash`, `phone` (server saja), `is_demo`, `verified_by_team`, `created_at` |
-| `providers` | `id`, `user_id` (null untuk penyedia seed), `name`, `areas[]`, `reply_min`, `is_open` |
-| `services` | `id`, `provider_id`, `category`, `title`, `description`, `areas[]`, `pickup`, `schedule` (jsonb), `terms`, `status` (`active/paused`), `daily_quota` |
-| `packages` | `id`, `service_id`, `name`, `price_min`, `price_max`, `unit` |
+| `providers` | `id`, `user_id` (null untuk penyedia seed), `name`, `base_area`, `areas[]`, `reply_min`, `is_open` |
+| `services` | `id`, `provider_id`, `category`, `title`, `description`, `areas[]`, `pickup` (jsonb: `mode yes/no/depends`, `areas[]`), `schedule` (jsonb), `terms`, `min_order`, `extra_fees` (jsonb: nama, nominal, syarat; `[]` = tidak ada, `null` = belum disebut), `not_served[]`, `payment_methods[]`, `aliases[]`, `faq` (jsonb, ≤8 pasang), `field_sources` (jsonb: asal + `updated_at` per field), `search_text` (generated), `status` (`active/paused`), `daily_quota` |
+| `packages` | `id`, `service_id`, `name`, `price_min`, `price_max`, `unit`, `includes[]`, `lead_time` |
 | `needs` | `id`, `author_id`, `category`, `text`, `areas[]`, `route_from`, `route_to`, `needed_text`, `duration`, `budget`, `status`, `created_at` |
 | `conversations` | `id`, `requester_id`, `provider_id`, `service_id`, `need_id`, `origin` (`direct/ask/need/order`), `last_seq` |
 | `messages` | `id` (uuid dari client), `seq` (bigserial), `conversation_id`, `sender_id`, `kind` (`text/need_card/quote/system`), `body` (jsonb), `created_at` |
@@ -610,7 +714,10 @@ OPER/
 | POST | `/api/need-card` | login | Rapikan kebutuhan [J] |
 | POST | `/api/services/draft` | login | Draf layanan [J] |
 | GET | `/api/services` | publik | Katalog dari DB (filter kategori/area/harga) |
-| POST/PATCH | `/api/services`, `/api/services/:id` | pemilik | Terbitkan, edit, jeda, kuota |
+| POST/PATCH | `/api/providers`, `/api/providers/me` | login | Profil penyedia (nama tampil, area dasar, area layanan, jam membalas) |
+| POST/PATCH | `/api/services`, `/api/services/:id` | pemilik | Terbitkan, edit, jeda, kuota. Menolak isian yang memuat kontak |
+| POST | `/api/services/faq-suggest` | login | Usulan pertanyaan FAQ per kategori (bank tetap + AI opsional) |
+| POST | `/api/services/preview` | login | Uji agen: jawab pertanyaan contoh **hanya dari draf** (tidak disimpan) |
 | GET/POST | `/api/needs` | publik / login | Papan Sekitar, posting |
 | POST | `/api/needs/:id/offer` | penyedia | Tawarkan bantuan → percakapan |
 | POST | `/api/ask` | peminta | Kirim pertanyaan ke ≤3 layanan (setelah persetujuan) |
@@ -657,7 +764,7 @@ Bahasa UI: **Indonesia** (pengguna nyata). Deck, pitch, dan Q&A: **Inggris** [G]
 | `/p/[id]` | Profil penyedia: galeri hasil kerja, ulasan, layanan | Semua | Bangun FE-18 |
 | `/agenda` | Penyedia: tugas, jadwal, log. Peminta: rencana | Akun | Bangun FE-19 |
 | `/provider` | Dasbor penyedia: Masuk / Berjalan / Selesai, pendapatan, buka/tutup | Penyedia | Bangun FE-09 |
-| `/me`, `/me/services/new`, `/me/services/[id]` | Profil, peran, layanan (buat/edit/jeda) | Login | [J] + FE-10 |
+| `/me`, `/me/services/new`, `/me/services/[id]` | Profil, peran, pendaftaran penyedia 6 langkah, layanan (buat/edit/jeda) | Login | [J] + FE-21, FE-10 |
 | `/status` | Status fitur + hasil eval | Publik | [J] + FE-13 |
 
 ### Komponen kunci
@@ -794,9 +901,9 @@ Daftar lengkap dengan kriteria selesai ada di [tickets/](tickets/README.md):
 
 | File | Cakupan |
 |---|---|
-| [tickets/be.md](tickets/be.md) | BE-01 … BE-21: database, auth, API, penerimaan atomik, kontak, job, pesanan, pembayaran, review, trust, rambu keamanan, tes + CI |
-| [tickets/fe.md](tickets/fe.md) | FE-01 … FE-15: klien API/SWR, chat tersinkron, timeline + kontak, pembayaran, review, Laporan Perbandingan, dasbor penyedia, aksesibilitas, `/status` |
-| [tickets/agent.md](tickets/agent.md) | AG-01 … AG-07: ekstraksi penawaran, cek kelengkapan, validator angka, simulasi penyedia seed di server, eval, ketahanan |
+| [tickets/be.md](tickets/be.md) | BE-01 … BE-22: database, auth, API, penerimaan atomik, kontak, job, pesanan, pembayaran, review, trust, rambu keamanan, tes + CI |
+| [tickets/fe.md](tickets/fe.md) | FE-01 … FE-21: klien API/SWR, chat tersinkron, timeline + kontak, pembayaran, review, Laporan Perbandingan, dasbor penyedia, aksesibilitas, `/status` |
+| [tickets/agent.md](tickets/agent.md) | AG-01 … AG-10: ekstraksi penawaran, cek kelengkapan, validator angka, simulasi penyedia seed di server, eval, ketahanan |
 | [tickets/data.md](tickets/data.md) | DA-01 … DA-09: seed demo, penyedia nyata, golden set, E2E 10 kategori, uji penyedia dan peminta, metrik |
 
 **Gerbang:** kalau Senin 14 Des malam alur dua akun (BE-01 … BE-10, FE-01 … FE-04) belum jalan di deploy, semua tiket
@@ -829,6 +936,7 @@ Daftar lengkap dengan kriteria selesai ada di [tickets/](tickets/README.md):
 | 4 | Penyedia nyata yang bersedia dipublikasikan | Simpan persetujuan tertulis; cek harga langsung | Adhimas |
 | 5 | Kuota compute Neon free saat polling | Pantau dashboard Neon menjelang Final | Rizain |
 | 6 | Identitas git (7 nama author untuk 4 orang) | `.mailmap` | Rizain |
+| 7 | Nomor WA: pendaftaran penyedia sudah tidak memintanya (semua interaksi di aplikasi), tetapi M12/BE-09 masih membuka nomor WA saat `agreed` | Putuskan: (a) ganti pembukaan kontak menjadi pembukaan **titik jemput/alamat** di chat Oper, nomor tidak dipakai; atau (b) nomor tetap opsional di Saya, bukan bagian pendaftaran. Rekomendasi: (a), selaraskan BE-09, `ContactReveal`, dan jawaban Q&A | Semua |
 
 ---
 
